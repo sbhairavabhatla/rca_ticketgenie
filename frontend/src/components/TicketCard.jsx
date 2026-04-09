@@ -1,0 +1,90 @@
+const STATUS_COLORS = {
+  Closed: 'bg-green-500',
+  Solved: 'bg-green-500',
+  Open: 'bg-red-500',
+  Pending: 'bg-yellow-500',
+}
+
+const STATUS_TEXT_COLORS = {
+  Closed: 'text-green-400',
+  Solved: 'text-green-400',
+  Open: 'text-red-400',
+  Pending: 'text-yellow-400',
+}
+
+export default function TicketCard({
+  ticket,
+  similarity,
+  status,
+  aiResponse,
+  onLike,
+  onDislike,
+  onWatchlist,
+}) {
+  if (!ticket) return null
+
+  const confidencePercent = Math.round((similarity || 0) * 100)
+  const ticketStatus = ticket['Status'] || 'Open'
+  const isOpenOrPending = ticketStatus === 'Open' || ticketStatus === 'Pending'
+
+  return (
+    <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden min-w-[320px]">
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 bg-gray-800/50 border-b border-gray-700">
+        <span className="text-sm font-semibold text-blue-400">
+          {confidencePercent}% Match Found
+        </span>
+        <span className={`flex items-center gap-1.5 text-sm font-medium ${STATUS_TEXT_COLORS[ticketStatus] || 'text-gray-400'}`}>
+          <span className={`w-2 h-2 rounded-full ${STATUS_COLORS[ticketStatus] || 'bg-gray-500'}`}></span>
+          {ticketStatus}
+        </span>
+      </div>
+
+      {/* Ticket Details */}
+      <div className="px-4 py-3 space-y-2 border-b border-gray-700/50">
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-500">Ticket #</span>
+          <span className="text-white font-mono">{ticket['Ticket #']}</span>
+        </div>
+        <div className="flex justify-between text-sm">
+          <span className="text-gray-500">Created On</span>
+          <span className="text-white">{ticket['Date_month_year']}</span>
+        </div>
+        <div className="text-sm">
+          <span className="text-gray-500">Issue Listed</span>
+          <p className="text-white mt-1 text-xs leading-relaxed">{ticket['Customer Complaint']}</p>
+        </div>
+      </div>
+
+      {/* AI Analysis */}
+      <div className="px-4 py-3 border-b border-gray-700/50">
+        <p className="text-xs font-semibold text-blue-400 uppercase tracking-wide mb-2">AI Analysis</p>
+        <p className="text-sm text-gray-300 leading-relaxed">{aiResponse}</p>
+      </div>
+
+      {/* Action Buttons */}
+      <div className="px-4 py-3 flex items-center gap-2">
+        <button
+          onClick={onLike}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600/20 hover:bg-green-600/40 text-green-400 text-sm rounded-lg transition-colors"
+        >
+          👍 Like
+        </button>
+        <button
+          onClick={onDislike}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600/20 hover:bg-red-600/40 text-red-400 text-sm rounded-lg transition-colors"
+        >
+          👎 Dislike
+        </button>
+        {isOpenOrPending && (
+          <button
+            onClick={onWatchlist}
+            className="flex items-center gap-1.5 px-3 py-1.5 bg-yellow-600/20 hover:bg-yellow-600/40 text-yellow-400 text-sm rounded-lg transition-colors ml-auto"
+          >
+            🔔 Watch
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
