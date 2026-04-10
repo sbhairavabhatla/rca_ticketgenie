@@ -4,7 +4,8 @@ from pydantic import BaseModel
 from contextlib import asynccontextmanager
 import vector_store
 import data_manager
-from graph import run_triage
+from graph import run_triage, generate_breakdown
+from typing import Optional
 
 
 @asynccontextmanager
@@ -33,6 +34,7 @@ app.add_middleware(
 class QueryRequest(BaseModel):
     message: str
     area: str
+    conversation_history: Optional[list] = None
 
 
 class WatchlistRequest(BaseModel):
@@ -50,12 +52,17 @@ class CreateTicketRequest(BaseModel):
     area: str
 
 
+class BreakdownRequest(BaseModel):
+    ticket_metadata: dict
+    user_message: str
+
+
 # ── Endpoints ───────────────────────────────────────────────────
 
 @app.post("/query")
 async def query_triage(req: QueryRequest):
-    """Run the full triage pipeline: search → decision → GPT-4o response."""
-    result = run_triage(req.message, req.area)
+    """Run the full triage pipeline: extraction → search → decision → response."""
+    result = run_triage(req.message, req.area, req.conversation_history)
     return result
 
 
@@ -85,3 +92,10 @@ async def create_ticket(req: CreateTicketRequest):
     vector_store.add_single(ticket)
 
     return {"success": True, "ticket_id": ticket["Ticket #"]}
+
+
+@app.post("/generate-breakdown")
+async def gen_breakdown(req: BreakdownRequest):
+    """Generate a Consultant Breakdown for a user-selected ticket."""
+    breakdown = generate_breakdown(req.ticket_metadata, req.user_message)
+    return {"breakdown": breakdown}

@@ -78,16 +78,16 @@ def ingest_csv():
     print(f"Ingestion complete. Total records: {collection.count()}")
 
 
-def search(query_text: str, area: str = "ALL") -> dict:
-    """Search ChromaDB for the most similar complaint.
+def search(query_text: str, area: str = "ALL") -> list:
+    """Search ChromaDB for the top 3 most similar complaints.
 
-    Returns dict with keys: matched, similarity, metadata
+    Returns a list of dicts, each with keys: similarity, metadata
     """
     collection = get_collection()
 
     query_params = {
         "query_texts": [query_text],
-        "n_results": 1,
+        "n_results": 3,
     }
 
     if area and area.upper() != "ALL":
@@ -96,17 +96,19 @@ def search(query_text: str, area: str = "ALL") -> dict:
     results = collection.query(**query_params)
 
     if not results["ids"] or not results["ids"][0]:
-        return {"matched": False, "similarity": 0.0, "metadata": None}
+        return []
 
-    distance = results["distances"][0][0]
-    similarity = 1 - distance
-    metadata = results["metadatas"][0][0]
+    top_results = []
+    for i in range(len(results["ids"][0])):
+        distance = results["distances"][0][i]
+        similarity = 1 - distance
+        metadata = results["metadatas"][0][i]
+        top_results.append({
+            "similarity": round(similarity, 4),
+            "metadata": metadata,
+        })
 
-    return {
-        "matched": similarity >= 0.85,
-        "similarity": round(similarity, 4),
-        "metadata": metadata,
-    }
+    return top_results
 
 
 def add_single(ticket_data: dict):

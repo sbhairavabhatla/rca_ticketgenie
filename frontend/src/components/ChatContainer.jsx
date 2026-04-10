@@ -1,5 +1,6 @@
 import { useRef, useEffect } from 'react'
 import TicketCard from './TicketCard'
+import CandidateCard from './CandidateCard'
 
 const AREAS = ['IDS', 'BP', 'CS', 'CC', 'ALL']
 
@@ -17,11 +18,14 @@ export default function ChatContainer({
   currentMessage,
   setCurrentMessage,
   onSendMessage,
+  onSelectCandidate,
+  onRefineSearch,
   onSelectArea,
   onLike,
   onDislike,
   onWatchlist,
   lastResult,
+  selectedBreakdown,
 }) {
   const messagesEndRef = useRef(null)
 
@@ -46,18 +50,37 @@ export default function ChatContainer({
             className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
           >
             <div
-              className={`max-w-[80%] rounded-2xl px-4 py-3 ${
+              className={`max-w-[85%] rounded-2xl px-4 py-3 ${
                 msg.role === 'user'
                   ? 'bg-blue-600 text-white'
                   : 'bg-gray-800 text-gray-100'
               }`}
             >
-              {msg.type === 'ticket_card' ? (
+              {msg.type === 'candidate_cards' ? (
+                <div>
+                  <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                    {(lastResult?.top_3_results || []).map((r, idx) => (
+                      <CandidateCard
+                        key={idx}
+                        ticket={r.metadata}
+                        similarity={r.similarity}
+                        onSelect={() => onSelectCandidate(r)}
+                      />
+                    ))}
+                  </div>
+                  <button
+                    onClick={onRefineSearch}
+                    className="w-full px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-gray-400 hover:text-white text-xs rounded-lg transition-colors border border-gray-700/50"
+                  >
+                    Refine Search with more details
+                  </button>
+                </div>
+              ) : msg.type === 'breakdown_card' ? (
                 <TicketCard
-                  ticket={lastResult?.ticket}
-                  similarity={lastResult?.similarity}
-                  status={lastResult?.status}
-                  aiResponse={lastResult?.response}
+                  ticket={selectedBreakdown?.ticket}
+                  similarity={selectedBreakdown?.similarity}
+                  aiResponse={selectedBreakdown?.breakdown}
                   onLike={onLike}
                   onDislike={onDislike}
                   onWatchlist={onWatchlist}
@@ -109,8 +132,8 @@ export default function ChatContainer({
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input Bar */}
-      {phase === 'input' && (
+      {/* Input Bar — shown for initial input, clarification, and refine search */}
+      {(phase === 'input' || phase === 'clarification') && (
         <div className="border-t border-gray-800 p-4">
           <div className="flex gap-3 max-w-4xl mx-auto">
             <input
@@ -118,7 +141,7 @@ export default function ChatContainer({
               value={currentMessage}
               onChange={(e) => setCurrentMessage(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Describe your issue..."
+              placeholder={phase === 'clarification' ? 'Provide more details...' : 'Describe your issue...'}
               className="flex-1 bg-gray-800 border border-gray-700 rounded-xl px-4 py-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
             />
             <button

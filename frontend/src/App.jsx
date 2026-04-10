@@ -6,23 +6,27 @@ import WatchlistModal from './components/WatchlistModal'
 const API = 'http://localhost:8000'
 
 export default function App() {
-  const [phase, setPhase] = useState('input') // input | area_select | loading | result | new_ticket
+  // phases: input | area_select | loading | result | show_candidates | clarification | new_ticket
+  const [phase, setPhase] = useState('input')
   const [messages, setMessages] = useState([
     { role: 'assistant', text: 'Hello! I\'m your RCA Triage Agent. Describe the issue you\'re experiencing and I\'ll investigate it for you.', type: 'text' },
   ])
   const [currentMessage, setCurrentMessage] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
+  const [selectedArea, setSelectedArea] = useState('')
+  const [conversationHistory, setConversationHistory] = useState([])
   const [lastResult, setLastResult] = useState(null)
+  const [selectedBreakdown, setSelectedBreakdown] = useState(null)
   const [showWatchlist, setShowWatchlist] = useState(false)
   const [toast, setToast] = useState(null)
 
-  // New ticket form state
   const [ticketForm, setTicketForm] = useState({
     customer_name: '',
     contact_info: '',
     complaint: '',
     area: '',
   })
+  const [creatingTicket, setCreatingTicket] = useState(false)
 
   const showToast = (text) => {
     setToast(text)
@@ -36,16 +40,41 @@ export default function App() {
     ])
     setCurrentMessage('')
     setSavedMessage('')
+    setSelectedArea('')
+    setConversationHistory([])
     setLastResult(null)
+    setSelectedBreakdown(null)
     setTicketForm({ customer_name: '', contact_info: '', complaint: '', area: '' })
   }
 
-  // ── Step 1: User sends complaint ─────────────────────────────
+  // ── Send message (handles initial input AND clarification follow-ups) ──
   const onSendMessage = () => {
     const text = currentMessage.trim()
     if (!text) return
 
+    if (phase === 'clarification') {
+      // Clarification follow-up: add to history and re-run the full pipeline
+      const updatedHistory = [
+        ...conversationHistory,
+        { role: 'user', content: text },
+      ]
+      setConversationHistory(updatedHistory)
+      setSavedMessage(text)
+
+      setMessages((prev) => [
+        ...prev,
+        { role: 'user', text, type: 'text' },
+      ])
+      setCurrentMessage('')
+      setPhase('loading')
+
+      runQuery(text, selectedArea, updatedHistory)
+      return
+    }
+
+    // Initial complaint
     setSavedMessage(text)
+    setConversationHistory([{ role: 'user', content: text }])
     setMessages((prev) => [
       ...prev,
       { role: 'user', text, type: 'text' },
@@ -55,39 +84,68 @@ export default function App() {
     setPhase('area_select')
   }
 
-  // ── Step 2: User selects area ────────────────────────────────
-  const onSelectArea = async (area) => {
+  // ── Area selection ──
+  const onSelectArea = (area) => {
+    setSelectedArea(area)
     setMessages((prev) => [
       ...prev,
       { role: 'user', text: `Selected area: ${area}`, type: 'text' },
     ])
     setPhase('loading')
+    runQuery(savedMessage, area, conversationHistory)
+  }
 
+  // ── Core query function ──
+  const runQuery = async (message, area, history) => {
     try {
       const res = await axios.post(`${API}/query`, {
-        message: savedMessage,
+        message,
         area,
+        conversation_history: history,
       })
 
       const data = res.data
       setLastResult(data)
 
-      if (data.status === 'no_match') {
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', text: data.response, type: 'text' },
-        ])
-        setTicketForm((f) => ({ ...f, complaint: savedMessage, area }))
-        setPhase('new_ticket')
-      } else {
+      // Update conversation history with AI response
+      setConversationHistory((prev) => [
+        ...prev,
+        { role: 'assistant', content: data.response },
+      ])
+
+      if (data.status === 'exact_match') {
         setMessages((prev) => [
           ...prev,
           { role: 'assistant', text: '', type: 'ticket_card' },
         ])
         setTicketForm((f) => ({ ...f, complaint: savedMessage, area }))
         setPhase('result')
+
+      } else if (data.status === 'show_candidates') {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', text: '', type: 'candidate_cards' },
+        ])
+        setTicketForm((f) => ({ ...f, complaint: savedMessage, area }))
+        setPhase('show_candidates')
+
+      } else if (data.status === 'needs_clarification') {
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', text: data.response, type: 'text' },
+        ])
+        setPhase('clarification')
+
+      } else {
+        // no_match fallback
+        setMessages((prev) => [
+          ...prev,
+          { role: 'assistant', text: data.response, type: 'text' },
+        ])
+        setTicketForm((f) => ({ ...f, complaint: savedMessage, area }))
+        setPhase('new_ticket')
       }
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         { role: 'assistant', text: 'Something went wrong while searching. Please try again.', type: 'text' },
@@ -96,7 +154,57 @@ export default function App() {
     }
   }
 
-  // ── Step 3: User reactions ───────────────────────────────────
+  // ── Refine Search (show_candidates → clarification) ──
+  const onRefineSearch = () => {
+    setMessages((prev) => [
+      ...prev,
+      { role: 'assistant', text: 'Sure — please provide more details about your issue so I can narrow down the search.', type: 'text' },
+    ])
+    setPhase('clarification')
+  }
+
+  // ── Select a candidate card → generate breakdown ──
+  const onSelectCandidate = async (result) => {
+    setPhase('loading')
+    setMessages((prev) => [
+      ...prev,
+      { role: 'user', text: `Selected Ticket #${result.metadata['Ticket #']}`, type: 'text' },
+    ])
+
+    try {
+      const res = await axios.post(`${API}/generate-breakdown`, {
+        ticket_metadata: result.metadata,
+        user_message: savedMessage,
+      })
+
+      setSelectedBreakdown({
+        ticket: result.metadata,
+        similarity: result.similarity,
+        breakdown: res.data.breakdown,
+      })
+
+      setLastResult((prev) => ({
+        ...prev,
+        ticket: result.metadata,
+        similarity: result.similarity,
+        status: 'exact_match',
+      }))
+
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: '', type: 'breakdown_card' },
+      ])
+      setPhase('result')
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { role: 'assistant', text: 'Failed to generate breakdown. Please try again.', type: 'text' },
+      ])
+      setPhase('show_candidates')
+    }
+  }
+
+  // ── Reactions ──
   const onLike = () => {
     showToast('Thank you for your feedback! Glad we could help.')
     resetChat()
@@ -107,7 +215,7 @@ export default function App() {
       ...prev,
       { role: 'assistant', text: 'I\'m sorry that wasn\'t helpful. Let\'s create a new ticket for your specific issue.', type: 'text' },
     ])
-    setTicketForm((f) => ({ ...f, complaint: savedMessage, area: f.area || '' }))
+    setTicketForm((f) => ({ ...f, complaint: savedMessage, area: f.area || selectedArea }))
     setPhase('new_ticket')
   }
 
@@ -115,7 +223,6 @@ export default function App() {
     setShowWatchlist(true)
   }
 
-  // ── Watchlist submit ─────────────────────────────────────────
   const onWatchlistSubmit = async (data) => {
     try {
       await axios.post(`${API}/add-to-watchlist`, data)
@@ -127,17 +234,23 @@ export default function App() {
     }
   }
 
-  // ── New ticket submit ────────────────────────────────────────
   const onCreateTicket = async (e) => {
     e.preventDefault()
+    if (creatingTicket) return
+    setCreatingTicket(true)
     try {
       const res = await axios.post(`${API}/create-ticket`, ticketForm)
       showToast(`New ticket #${res.data.ticket_id} created successfully!`)
       resetChat()
     } catch {
       showToast('Failed to create ticket. Please try again.')
+    } finally {
+      setCreatingTicket(false)
     }
   }
+
+  // Determine which ticket to use for watchlist modal
+  const watchlistTicket = selectedBreakdown?.ticket || lastResult?.ticket
 
   return (
     <div className="flex flex-col h-screen bg-gray-950">
@@ -172,7 +285,10 @@ export default function App() {
           onLike={onLike}
           onDislike={onDislike}
           onWatchlist={onWatchlist}
+          onSelectCandidate={onSelectCandidate}
+          onRefineSearch={onRefineSearch}
           lastResult={lastResult}
+          selectedBreakdown={selectedBreakdown}
         />
       </div>
 
@@ -222,9 +338,10 @@ export default function App() {
               </select>
               <button
                 type="submit"
-                className="px-6 py-2.5 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
+                disabled={creatingTicket}
+                className={`px-6 py-2.5 text-white text-sm font-medium rounded-lg transition-colors ${creatingTicket ? 'bg-blue-800 cursor-not-allowed opacity-60' : 'bg-blue-600 hover:bg-blue-500'}`}
               >
-                Create Ticket
+                {creatingTicket ? 'Creating...' : 'Create Ticket'}
               </button>
               <button
                 type="button"
@@ -239,10 +356,10 @@ export default function App() {
       )}
 
       {/* Watchlist Modal */}
-      {showWatchlist && lastResult?.ticket && (
+      {showWatchlist && watchlistTicket && (
         <WatchlistModal
-          ticketId={lastResult.ticket['Ticket #']}
-          targetStatus={lastResult.ticket['Status']}
+          ticketId={watchlistTicket['Ticket #']}
+          targetStatus={watchlistTicket['Status']}
           onSubmit={onWatchlistSubmit}
           onClose={() => setShowWatchlist(false)}
         />
