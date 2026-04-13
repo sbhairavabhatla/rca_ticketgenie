@@ -60,7 +60,7 @@ export default function ChatContainer({
                 <div>
                   <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                    {(lastResult?.top_3_results || []).map((r, idx) => (
+                    {(lastResult?.top_results || []).map((r, idx) => (
                       <CandidateCard
                         key={idx}
                         ticket={r.metadata}

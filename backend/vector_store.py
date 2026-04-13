@@ -79,7 +79,7 @@ def ingest_csv():
 
 
 def search(query_text: str, area: str = "ALL") -> list:
-    """Search ChromaDB for the top 3 most similar complaints.
+    """Search ChromaDB for the top 6 most similar tickets.
 
     Returns a list of dicts, each with keys: similarity, metadata
     """
@@ -87,7 +87,7 @@ def search(query_text: str, area: str = "ALL") -> list:
 
     query_params = {
         "query_texts": [query_text],
-        "n_results": 3,
+        "n_results": 6,
     }
 
     if area and area.upper() != "ALL":

@@ -74,9 +74,9 @@ def append_ticket(customer_name: str, contact_info: str, complaint: str, area: s
         "Status": "Open",
         "Filing on Behalf of Someone": "No",
         "Area": area,
-        "Root_Cause": "[DRAFT] Initial assessment pending...",
-        "Resolution": "N/A (Work in Progress)",
-        "Pending_Reason": "Initial Investigation Queued",
+        "Root_Cause": "",
+        "Resolution": "",
+        "Pending_Reason": "",
         "Customer_Name": customer_name,
         "Contact_Info": contact_info,
     }

@@ -9,7 +9,7 @@ export default function App() {
   // phases: input | area_select | loading | result | show_candidates | clarification | new_ticket
   const [phase, setPhase] = useState('input')
   const [messages, setMessages] = useState([
-    { role: 'assistant', text: 'Hello! I\'m your RCA Triage Agent. Describe the issue you\'re experiencing and I\'ll investigate it for you.', type: 'text' },
+    { role: 'assistant', text: 'Hello! Describe the issue you are facing and I will investigate it for you.', type: 'text' },
   ])
   const [currentMessage, setCurrentMessage] = useState('')
   const [savedMessage, setSavedMessage] = useState('')
@@ -36,7 +36,7 @@ export default function App() {
   const resetChat = () => {
     setPhase('input')
     setMessages([
-      { role: 'assistant', text: 'Hello! I\'m your RCA Triage Agent. Describe the issue you\'re experiencing and I\'ll investigate it for you.', type: 'text' },
+      { role: 'assistant', text: 'Hello! Describe the issue you are facing and I will investigate it for you.', type: 'text' },
     ])
     setCurrentMessage('')
     setSavedMessage('')
@@ -78,7 +78,7 @@ export default function App() {
     setMessages((prev) => [
       ...prev,
       { role: 'user', text, type: 'text' },
-      { role: 'assistant', text: 'I can definitely help investigate that. To search the right database, which area does this belong to?', type: 'text' },
+      { role: 'assistant', text: 'I can help you with that! Which area does this belong to?', type: 'text' },
     ])
     setCurrentMessage('')
     setPhase('area_select')
@@ -257,12 +257,14 @@ export default function App() {
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-gray-900/80 backdrop-blur">
         <div className="flex items-center gap-3">
-          <div className="w-9 h-9 bg-blue-600 rounded-lg flex items-center justify-center text-white font-bold text-sm">
-            RCA
-          </div>
-          <div>
-            <h1 className="text-lg font-semibold text-white">Triage Agent</h1>
-            <p className="text-xs text-gray-500">AI-Powered Root Cause Analysis</p>
+          <div className="relative w-10 h-10 flex items-center justify-center">
+            <svg className="absolute inset-0 w-10 h-10 text-blue-500 animate-[spin_6s_linear_infinite]" viewBox="0 0 40 40" fill="none">
+              <circle cx="20" cy="20" r="17" stroke="currentColor" strokeWidth="2" strokeDasharray="8 4" strokeLinecap="round" />
+              <path d="M33 8 l-2 4 4 1" fill="currentColor" />
+            </svg>
+            <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-[10px] tracking-wide z-10">
+              RCA
+            </div>
           </div>
         </div>
         <button
