@@ -12,6 +12,36 @@ const STATUS_TEXT_COLORS = {
   Pending: 'text-yellow-400',
 }
 
+function parseAISections(text) {
+  if (!text) return null
+  const markers = ['[SYMPTOM_CORRELATION]', '[DIAGNOSTIC_FINDINGS]', '[ACTION_PLAN]']
+  const hasMarkers = markers.some((m) => text.includes(m))
+  if (!hasMarkers) return null
+
+  const sections = {}
+  const keys = [
+    { marker: '[SYMPTOM_CORRELATION]', key: 'symptom' },
+    { marker: '[DIAGNOSTIC_FINDINGS]', key: 'diagnostic' },
+    { marker: '[ACTION_PLAN]', key: 'action' },
+  ]
+
+  for (let i = 0; i < keys.length; i++) {
+    const start = text.indexOf(keys[i].marker)
+    if (start === -1) continue
+    const contentStart = start + keys[i].marker.length
+    const nextStart = i < keys.length - 1 ? text.indexOf(keys[i + 1].marker) : -1
+    const content = nextStart > -1 ? text.slice(contentStart, nextStart) : text.slice(contentStart)
+    sections[keys[i].key] = content.trim()
+  }
+  return sections
+}
+
+const SECTION_CONFIG = [
+  { key: 'symptom', label: 'Symptom Correlation', color: 'bg-blue-600' },
+  { key: 'diagnostic', label: 'Diagnostic Findings', color: 'bg-orange-600' },
+  { key: 'action', label: 'Resolution / Action Plan', color: 'bg-green-600' },
+]
+
 export default function TicketCard({
   ticket,
   similarity,
@@ -26,6 +56,7 @@ export default function TicketCard({
   const confidencePercent = Math.round((similarity || 0) * 100)
   const ticketStatus = ticket['Status'] || 'Open'
   const isOpenOrPending = ticketStatus === 'Open' || ticketStatus === 'Pending'
+  const sections = parseAISections(aiResponse)
 
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden min-w-[320px]">
@@ -57,9 +88,24 @@ export default function TicketCard({
       </div>
 
       {/* AI Analysis */}
-      <div className="px-4 py-3 border-b border-gray-700/50">
-        <p className="text-xs font-semibold text-blue-400 uppercase tracking-wide mb-2">AI Analysis</p>
-        <p className="text-sm text-gray-300 leading-relaxed">{aiResponse}</p>
+      <div className="px-4 py-4 border-b border-gray-700/50 space-y-4">
+        <p className="text-xs font-semibold text-blue-400 uppercase tracking-wide">AI Analysis</p>
+        {sections ? (
+          SECTION_CONFIG.map(({ key, label, color }) =>
+            sections[key] ? (
+              <div key={key} className="rounded-xl border border-gray-700/60 shadow-sm overflow-hidden">
+                <div className={`${color} px-4 py-2 rounded-t-xl`}>
+                  <span className="text-sm font-semibold text-white">{label}</span>
+                </div>
+                <div className="px-4 py-3 bg-gray-800/40">
+                  <p className="text-sm text-gray-300 leading-relaxed">{sections[key]}</p>
+                </div>
+              </div>
+            ) : null
+          )
+        ) : (
+          <p className="text-sm text-gray-300 leading-relaxed">{aiResponse}</p>
+        )}
       </div>
 
       {/* Action Buttons */}

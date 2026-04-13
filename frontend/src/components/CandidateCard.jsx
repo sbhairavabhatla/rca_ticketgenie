@@ -12,7 +12,7 @@ const STATUS_TEXT = {
   Pending: 'text-yellow-400',
 }
 
-export default function CandidateCard({ ticket, similarity, onSelect }) {
+export default function CandidateCard({ ticket, similarity, summary, onSelect }) {
   if (!ticket) return null
 
   const pct = Math.round((similarity || 0) * 100)
@@ -21,32 +21,39 @@ export default function CandidateCard({ ticket, similarity, onSelect }) {
   return (
     <button
       onClick={onSelect}
-      className="flex flex-col bg-gray-900/80 border border-gray-700/50 rounded-lg p-3 text-left hover:border-blue-500/60 hover:bg-gray-900 transition-all cursor-pointer group"
+      className="flex flex-col w-full bg-gray-900/80 border border-gray-700/50 rounded-lg p-4 text-left hover:border-blue-500/60 hover:bg-gray-900 transition-all cursor-pointer group"
     >
       {/* Header row */}
       <div className="flex items-center justify-between w-full mb-2">
         <span className="text-xs font-mono text-gray-500">#{ticket['Ticket #']}</span>
-        <span className="text-xs font-semibold text-blue-400">{pct}%</span>
+        <div className="flex items-center gap-3">
+          <span className={`flex items-center gap-1 text-xs ${STATUS_TEXT[status] || 'text-gray-400'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[status] || 'bg-gray-500'}`}></span>
+            {status}
+          </span>
+          <span className="text-xs font-semibold text-blue-400">{pct}%</span>
+        </div>
       </div>
 
       {/* Complaint */}
-      <p className="text-xs text-gray-300 line-clamp-3 mb-2 leading-relaxed">
+      <p className="text-sm text-gray-200 mb-1 leading-relaxed">
         {ticket['Customer Complaint']}
       </p>
 
+      {/* AI Summary */}
+      {summary && (
+        <p className="text-xs text-gray-400 mb-2 leading-relaxed italic">
+          {summary}
+        </p>
+      )}
+
       {/* Footer */}
-      <div className="flex items-center justify-between w-full mt-auto pt-1 border-t border-gray-800/60">
+      <div className="flex items-center justify-between w-full mt-auto pt-2 border-t border-gray-800/60">
         <span className="text-[10px] text-gray-500">{ticket['Date_month_year'] || '—'}</span>
-        <span className={`flex items-center gap-1 text-[10px] ${STATUS_TEXT[status] || 'text-gray-400'}`}>
-          <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[status] || 'bg-gray-500'}`}></span>
-          {status}
+        <span className="text-[10px] text-gray-600 group-hover:text-blue-400 transition-colors">
+          Click to view full analysis
         </span>
       </div>
-
-      {/* Hover hint */}
-      <span className="mt-2 text-[10px] text-gray-600 group-hover:text-blue-400 transition-colors text-center w-full">
-        Click to view full analysis
-      </span>
     </button>
   )
 }

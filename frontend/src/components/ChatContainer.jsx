@@ -1,4 +1,4 @@
-import { useRef, useEffect } from 'react'
+import { useRef, useEffect, useState } from 'react'
 import TicketCard from './TicketCard'
 import CandidateCard from './CandidateCard'
 
@@ -57,25 +57,11 @@ export default function ChatContainer({
               }`}
             >
               {msg.type === 'candidate_cards' ? (
-                <div>
-                  <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-                    {(lastResult?.top_results || []).map((r, idx) => (
-                      <CandidateCard
-                        key={idx}
-                        ticket={r.metadata}
-                        similarity={r.similarity}
-                        onSelect={() => onSelectCandidate(r)}
-                      />
-                    ))}
-                  </div>
-                  <button
-                    onClick={onRefineSearch}
-                    className="w-full px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-gray-400 hover:text-white text-xs rounded-lg transition-colors border border-gray-700/50"
-                  >
-                    Refine Search with more details
-                  </button>
-                </div>
+                <CandidateCards
+                  lastResult={lastResult}
+                  onSelectCandidate={onSelectCandidate}
+                  onRefineSearch={onRefineSearch}
+                />
               ) : msg.type === 'breakdown_card' ? (
                 <TicketCard
                   ticket={selectedBreakdown?.ticket}
@@ -154,6 +140,61 @@ export default function ChatContainer({
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+
+function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch }) {
+  const [page, setPage] = useState(0)
+  const results = lastResult?.top_results || []
+  const pageSize = 3
+  const totalPages = Math.ceil(results.length / pageSize)
+  const visible = results.slice(page * pageSize, (page + 1) * pageSize)
+
+  return (
+    <div>
+      <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
+      <div className="flex flex-col gap-3 mb-3">
+        {visible.map((r, idx) => (
+          <CandidateCard
+            key={page * pageSize + idx}
+            ticket={r.metadata}
+            similarity={r.similarity}
+            summary={r.summary}
+            onSelect={() => onSelectCandidate(r)}
+          />
+        ))}
+      </div>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-center gap-3 mb-3">
+          {page > 0 && (
+            <button
+              onClick={() => setPage(page - 1)}
+              className="flex items-center gap-1 px-3 py-1.5 text-xs text-gray-400 hover:text-white border border-gray-700 hover:border-gray-500 rounded-lg transition-colors"
+            >
+              <span>&#8592;</span> Back
+            </button>
+          )}
+          <span className="text-xs text-gray-500">
+            Page {page + 1} of {totalPages}
+          </span>
+          {page < totalPages - 1 && (
+            <button
+              onClick={() => setPage(page + 1)}
+              className="flex items-center gap-1 px-3 py-1.5 text-xs text-gray-400 hover:text-white border border-gray-700 hover:border-gray-500 rounded-lg transition-colors"
+            >
+              Next <span>&#8594;</span>
+            </button>
+          )}
+        </div>
+      )}
+      <button
+        onClick={onRefineSearch}
+        className="w-full px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-gray-400 hover:text-white text-xs rounded-lg transition-colors border border-gray-700/50"
+      >
+        Refine Search with more details
+      </button>
     </div>
   )
 }

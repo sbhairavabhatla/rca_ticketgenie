@@ -256,16 +256,9 @@ export default function App() {
     <div className="flex flex-col h-screen bg-gray-950">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-gray-900/80 backdrop-blur">
-        <div className="flex items-center gap-3">
-          <div className="relative w-10 h-10 flex items-center justify-center">
-            <svg className="absolute inset-0 w-10 h-10 text-blue-500 animate-[spin_6s_linear_infinite]" viewBox="0 0 40 40" fill="none">
-              <circle cx="20" cy="20" r="17" stroke="currentColor" strokeWidth="2" strokeDasharray="8 4" strokeLinecap="round" />
-              <path d="M33 8 l-2 4 4 1" fill="currentColor" />
-            </svg>
-            <div className="w-8 h-8 bg-blue-600 rounded-full flex items-center justify-center text-white font-bold text-[10px] tracking-wide z-10">
-              RCA
-            </div>
-          </div>
+        <div className="flex items-baseline gap-1">
+          <span className="text-2xl font-bold text-white tracking-tight">RCA</span>
+          <span className="text-sm text-gray-500 font-light">agent</span>
         </div>
         <button
           onClick={resetChat}

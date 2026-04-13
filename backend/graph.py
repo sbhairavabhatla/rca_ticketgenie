@@ -126,46 +126,71 @@ Ask ONE specific, helpful clarifying question to narrow down their issue. For ex
 # ── Node 5: Triage Summary (AI "Wake Up") ─────────────────────
 
 def triage_summary_node(state: TriageState) -> dict:
-    """Review all search results and generate a per-ticket diagnostic summary
-    to help the user distinguish between similar complaints."""
+    """Review all search results, generate a general overview AND
+    per-ticket one-line summaries injected into each result."""
     results = state.get("top_results") or []
 
     # Build a concise summary of each result for the LLM
-    ticket_summaries = []
+    ticket_lines = []
     for i, r in enumerate(results, 1):
         meta = r["metadata"]
-        ticket_summaries.append(
-            f"- Ticket #{meta.get('Ticket #')}: "
+        ticket_lines.append(
+            f"{i}. Ticket #{meta.get('Ticket #')}: "
             f"Complaint=\"{meta.get('Customer Complaint')}\", "
             f"Root_Cause=\"{meta.get('Root_Cause')}\", "
             f"Status=\"{meta.get('Status')}\", "
             f"Area=\"{meta.get('Area')}\""
         )
 
-    tickets_block = "\n".join(ticket_summaries)
+    tickets_block = "\n".join(ticket_lines)
 
     prompt = f"""You are a telecom diagnostic AI. The customer reported: "{state['user_message']}"
 We found {len(results)} historical tickets that may match:
 
 {tickets_block}
 
-Write a Triage Summary with this exact format:
-1. A single opening sentence: "I found [N] related cases. Here's what each one involves:"
-2. For EACH ticket, write exactly one sentence: "Ticket [ID] relates to [root cause in plain language] and is currently [Status]."
-3. A single closing sentence asking the customer to select the ticket that best matches their situation.
+Respond in EXACTLY this JSON format (no markdown, no code fences):
+{{
+  "overview": "A 1-2 sentence general overview of what you found and asking the user to review the tickets below.",
+  "summaries": [
+    "Relates to [issue in plain language] caused by [root cause in plain language]. Currently [Status].",
+    ...one entry per ticket in the same order...
+  ]
+}}
 
 Rules:
-- Translate technical root causes into plain, human-friendly language.
-- Do NOT add any extra analysis or recommendations.
-- Keep each ticket summary to exactly one sentence."""
+- The overview should mention how many cases were found and the main themes.
+- Each summary must be exactly one sentence, plain language, no ticket IDs.
+- Translate technical root causes into human-friendly language.
+- Output valid JSON only. No extra text."""
 
     completion = client.chat.completions.create(
         model="gpt-4o",
         messages=[{"role": "system", "content": prompt}],
         temperature=0.5,
-        max_tokens=400,
+        max_tokens=500,
     )
-    return {"response": completion.choices[0].message.content}
+
+    import json
+    try:
+        parsed = json.loads(completion.choices[0].message.content.strip())
+        overview = parsed.get("overview", "")
+        summaries = parsed.get("summaries", [])
+    except (json.JSONDecodeError, KeyError):
+        overview = completion.choices[0].message.content.strip()
+        summaries = []
+
+    # Inject per-ticket summaries into the results
+    updated_results = []
+    for i, r in enumerate(results):
+        entry = {**r}
+        entry["summary"] = summaries[i] if i < len(summaries) else ""
+        updated_results.append(entry)
+
+    return {
+        "response": overview,
+        "top_results": updated_results,
+    }
 
 
 # ── Build the Graph ────────────────────────────────────────────
@@ -238,13 +263,22 @@ Analyzing Ticket #{meta.get('Ticket #')}.
 
 {status_context}
 
-Provide a structured Consultant Breakdown with these exact 3 sections:
+Provide a structured Consultant Breakdown using EXACTLY these three section markers on their own lines:
 
-**1. Symptom Correlation:** Explain how the customer's complaint maps to the identified issue.
-**2. Confirmed Root Cause:** Explain the verified technical root cause in plain language.
-**3. Proven Resolution:** Describe the resolution that was successfully applied. Present this as a confirmed fix.
+[SYMPTOM_CORRELATION]
+Explain how the customer's complaint maps to the identified issue.
 
-Keep each section to 2-3 sentences. Be professional and clear."""
+[DIAGNOSTIC_FINDINGS]
+Explain the verified technical root cause in plain language.
+
+[ACTION_PLAN]
+Describe the resolution that was successfully applied. Present this as a confirmed fix.
+
+Rules:
+- Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
+- Keep each section to 2-3 sentences.
+- Do NOT include any other headers, numbering, or markdown formatting.
+- Be professional and clear."""
 
     else:
         status_context = f"""This ticket is STILL OPEN (Status: {ticket_status}).
@@ -258,13 +292,22 @@ Analyzing Ticket #{meta.get('Ticket #')}.
 
 IMPORTANT: This ticket has NOT been resolved yet. Do NOT present any information as a confirmed fix.
 
-Provide a structured Consultant Breakdown with these exact 3 sections:
+Provide a structured Consultant Breakdown using EXACTLY these three section markers on their own lines:
 
-**1. Symptom Correlation:** Explain how the customer's complaint maps to the identified issue.
-**2. Preliminary Diagnosis:** Present the root cause as an initial assessment that is still under investigation. Use language like "initial analysis suggests" or "the preliminary diagnosis indicates."
-**3. Current Status & Next Steps:** Explain why the ticket is still pending ("{meta.get('Pending_Reason')}") and what the customer can expect next. Be transparent that this is still being worked on.
+[SYMPTOM_CORRELATION]
+Explain how the customer's complaint maps to the identified issue.
 
-Keep each section to 2-3 sentences. Be professional and clear."""
+[DIAGNOSTIC_FINDINGS]
+Present the root cause as an initial assessment that is still under investigation. Use language like "initial analysis suggests" or "the preliminary diagnosis indicates."
+
+[ACTION_PLAN]
+Explain why the ticket is still pending ("{meta.get('Pending_Reason')}") and what the customer can expect next. Be transparent that this is still being worked on.
+
+Rules:
+- Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
+- Keep each section to 2-3 sentences.
+- Do NOT include any other headers, numbering, or markdown formatting.
+- Be professional and clear."""
 
     completion = client.chat.completions.create(
         model="gpt-4o",
