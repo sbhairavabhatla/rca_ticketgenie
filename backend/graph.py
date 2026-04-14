@@ -345,6 +345,7 @@ def run_triage(user_message: str, area: str, conversation_history: list = None) 
         "status": result["status"],
         "similarity": result["similarity"],
         "is_global_fallback": result.get("is_global_fallback", False),
+        "sanitized_query": result.get("sanitized_query", ""),
         "ticket": result["top_results"][0]["metadata"] if result["top_results"] else None,
         "top_results": result["top_results"],
     }

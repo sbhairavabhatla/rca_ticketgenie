@@ -7,3 +7,4 @@ chromadb
 openai
 python-dotenv
 pandas
+python-multipart
