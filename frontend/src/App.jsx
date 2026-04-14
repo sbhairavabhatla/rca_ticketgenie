@@ -85,11 +85,19 @@ export default function App() {
   }
 
   // ── Area selection ──
+  const AREA_DISPLAY = {
+    IDS: 'Internet & Data Services',
+    BP: 'Billing & Payments',
+    CS: 'Customer Support',
+    CC: 'Cable & Content',
+    ALL: 'All Areas',
+  }
+
   const onSelectArea = (area) => {
     setSelectedArea(area)
     setMessages((prev) => [
       ...prev,
-      { role: 'user', text: `Selected area: ${area}`, type: 'text' },
+      { role: 'user', text: `Selected area: ${AREA_DISPLAY[area] || area}`, type: 'text' },
     ])
     setPhase('loading')
     runQuery(savedMessage, area, conversationHistory)
@@ -326,10 +334,10 @@ export default function App() {
                 className="bg-gray-800 border border-gray-700 rounded-lg px-3 py-2.5 text-sm text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">Select Area</option>
-                <option value="IDS">IDS</option>
-                <option value="BP">BP</option>
-                <option value="CS">CS</option>
-                <option value="CC">CC</option>
+                <option value="IDS">Internet &amp; Data Services</option>
+                <option value="BP">Billing &amp; Payments</option>
+                <option value="CS">Customer Support</option>
+                <option value="CC">Cable &amp; Content</option>
               </select>
               <button
                 type="submit"

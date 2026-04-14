@@ -12,11 +12,19 @@ const STATUS_TEXT = {
   Pending: 'text-yellow-400',
 }
 
+const AREA_LABELS = {
+  IDS: 'Internet & Data Services',
+  BP: 'Billing & Payments',
+  CS: 'Customer Support',
+  CC: 'Cable & Content',
+}
+
 export default function CandidateCard({ ticket, similarity, summary, onSelect }) {
   if (!ticket) return null
 
   const pct = Math.round((similarity || 0) * 100)
   const status = ticket['Status'] || 'Open'
+  const areaLabel = AREA_LABELS[ticket['Area']] || ticket['Area']
 
   return (
     <button
@@ -26,7 +34,7 @@ export default function CandidateCard({ ticket, similarity, summary, onSelect })
       {/* Header row */}
       <div className="flex items-center justify-between w-full mb-2">
         <span className="text-xs font-mono text-gray-500">#{ticket['Ticket #']}</span>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2">
           <span className={`flex items-center gap-1 text-xs ${STATUS_TEXT[status] || 'text-gray-400'}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${STATUS_DOT[status] || 'bg-gray-500'}`}></span>
             {status}
@@ -49,7 +57,11 @@ export default function CandidateCard({ ticket, similarity, summary, onSelect })
 
       {/* Footer */}
       <div className="flex items-center justify-between w-full mt-auto pt-2 border-t border-gray-800/60">
-        <span className="text-[10px] text-gray-500">{ticket['Date_month_year'] || '—'}</span>
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] text-gray-500">{ticket['Date_month_year'] || '—'}</span>
+          <span className="text-[10px] text-gray-600">·</span>
+          <span className="text-[10px] text-gray-500">{areaLabel}</span>
+        </div>
         <span className="text-[10px] text-gray-600 group-hover:text-blue-400 transition-colors">
           Click to view full analysis
         </span>

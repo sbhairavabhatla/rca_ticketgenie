@@ -1,4 +1,5 @@
 import os
+import json
 from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, END
 from openai import OpenAI
@@ -17,6 +18,7 @@ class TriageState(TypedDict):
     sanitized_query: str                # PII-stripped technical keywords
     top_results: list                   # list of {similarity, metadata}
     similarity: float                   # best match score
+    is_global_fallback: bool            # True if area search fell back to global
     response: str
     status: str  # show_candidates, needs_clarification
 
@@ -60,19 +62,118 @@ Output ONLY the cleaned sentence, nothing else."""
 # ── Node 2: Filtered Semantic Search ───────────────────────────
 
 def search_node(state: TriageState) -> dict:
-    """Query ChromaDB with sanitized query, return top 6."""
-    results = vector_store.search(state["sanitized_query"], state["area"])
+    """Query ChromaDB with sanitized query, return top 20 candidates."""
+    search_result = vector_store.search(state["sanitized_query"], state["area"])
+    results = search_result["results"]
+    is_global_fallback = search_result["is_global_fallback"]
 
     best_similarity = results[0]["similarity"] if results else 0.0
 
     print(f"[DEBUG] Sanitized query: {state['sanitized_query']}")
-    print(f"[DEBUG] Best similarity: {best_similarity}")
+    print(f"[DEBUG] Global fallback: {is_global_fallback}")
+    print(f"[DEBUG] Best embedding similarity: {best_similarity}")
     for i, r in enumerate(results[:3]):
         print(f"[DEBUG] Result #{i+1}: sim={r['similarity']}, complaint={r['metadata'].get('Customer Complaint','')[:60]}")
 
     return {
         "top_results": results,
         "similarity": best_similarity,
+        "is_global_fallback": is_global_fallback,
+    }
+
+
+# ── Node 2b: LLM Re-ranking (Cross-Encoder) ───────────────────
+
+def rerank_node(state: TriageState) -> dict:
+    """Use GPT-4o-mini as a cross-encoder to re-rank the top 20 candidates
+    down to 6. Updates similarity with the LLM relevance score."""
+    results = state.get("top_results") or []
+    if not results:
+        return {"top_results": [], "similarity": 0.0}
+
+    ticket_lines = []
+    for i, r in enumerate(results, 1):
+        meta = r["metadata"]
+        ticket_lines.append(
+            f'{i}. ID="{meta.get("Ticket #")}", '
+            f'Complaint="{meta.get("Customer Complaint")}", '
+            f'Root_Cause="{meta.get("Root_Cause")}", '
+            f'Status="{meta.get("Status")}", '
+            f'Area="{meta.get("Area")}"'
+        )
+
+    tickets_block = "\n".join(ticket_lines)
+
+    prompt = f"""You are a Senior Telecom Diagnostic Expert. Evaluate these {len(results)} historical tickets against the user's reported issue.
+
+User issue: "{state['user_message']}"
+Sanitized query: "{state['sanitized_query']}"
+
+Tickets:
+{tickets_block}
+
+Assign a relevance score (0.0 to 1.0) based on technical root cause alignment, not just superficial word matching.
+Return ONLY a JSON object (no markdown, no code fences):
+{{"top_6": [{{
+  "ticket_id": "...",
+  "score": 0.95,
+  "reason": "one-sentence justification"
+}}, ...]}}
+
+Rules:
+- Select exactly 6 tickets (or fewer if less than 6 candidates).
+- Order by score descending.
+- Score based on how well the root cause explains the user's symptom.
+- Output valid JSON only."""
+
+    completion = client.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=[{"role": "system", "content": prompt}],
+        temperature=0.2,
+        max_tokens=600,
+    )
+
+    try:
+        parsed = json.loads(completion.choices[0].message.content.strip())
+        top_6 = parsed.get("top_6", [])
+    except (json.JSONDecodeError, KeyError):
+        # Fallback: take first 6 by embedding similarity
+        print("[DEBUG] Re-ranker JSON parse failed, falling back to embedding order")
+        top_6_results = results[:6]
+        best = top_6_results[0]["similarity"] if top_6_results else 0.0
+        return {"top_results": top_6_results, "similarity": best}
+
+    # Build a lookup from ticket_id → original result
+    result_map = {}
+    for r in results:
+        tid = r["metadata"].get("Ticket #", "")
+        if tid not in result_map:
+            result_map[tid] = r
+
+    reranked = []
+    for entry in top_6:
+        tid = str(entry.get("ticket_id", ""))
+        original = result_map.get(tid)
+        if original:
+            reranked.append({
+                "similarity": round(float(entry.get("score", 0)), 4),
+                "metadata": original["metadata"],
+                "rerank_reason": entry.get("reason", ""),
+            })
+
+    if not reranked:
+        # Safety net: if re-ranker returned unknown IDs
+        reranked = results[:6]
+
+    best_score = reranked[0]["similarity"] if reranked else 0.0
+
+    print(f"[DEBUG] Re-ranker returned {len(reranked)} tickets, best score: {best_score}")
+    for i, r in enumerate(reranked[:3]):
+        print(f"[DEBUG] Reranked #{i+1}: score={r['similarity']}, complaint={r['metadata'].get('Customer Complaint','')[:60]}")
+
+    return {
+        "top_results": reranked,
+        "similarity": best_score,
     }
 
 
@@ -171,7 +272,6 @@ Rules:
         max_tokens=500,
     )
 
-    import json
     try:
         parsed = json.loads(completion.choices[0].message.content.strip())
         overview = parsed.get("overview", "")
@@ -201,13 +301,15 @@ def build_graph():
 
     graph.add_node("extraction_node", extraction_node)
     graph.add_node("search_node", search_node)
+    graph.add_node("rerank_node", rerank_node)
     graph.add_node("decision_node", decision_node)
     graph.add_node("clarification_node", clarification_node)
     graph.add_node("triage_summary_node", triage_summary_node)
 
     graph.set_entry_point("extraction_node")
     graph.add_edge("extraction_node", "search_node")
-    graph.add_edge("search_node", "decision_node")
+    graph.add_edge("search_node", "rerank_node")
+    graph.add_edge("rerank_node", "decision_node")
     graph.add_conditional_edges("decision_node", route_decision, {
         "clarification_node": "clarification_node",
         "triage_summary_node": "triage_summary_node",
@@ -231,6 +333,7 @@ def run_triage(user_message: str, area: str, conversation_history: list = None) 
         "sanitized_query": "",
         "top_results": [],
         "similarity": 0.0,
+        "is_global_fallback": False,
         "response": "",
         "status": "",
     }
@@ -241,6 +344,7 @@ def run_triage(user_message: str, area: str, conversation_history: list = None) 
         "response": result["response"],
         "status": result["status"],
         "similarity": result["similarity"],
+        "is_global_fallback": result.get("is_global_fallback", False),
         "ticket": result["top_results"][0]["metadata"] if result["top_results"] else None,
         "top_results": result["top_results"],
     }

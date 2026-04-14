@@ -78,37 +78,44 @@ def ingest_csv():
     print(f"Ingestion complete. Total records: {collection.count()}")
 
 
-def search(query_text: str, area: str = "ALL") -> list:
-    """Search ChromaDB for the top 6 most similar tickets.
+def search(query_text: str, area: str = "ALL") -> dict:
+    """Search ChromaDB for the top 20 most similar tickets.
+    Two-step logic: if area-filtered best score < 0.60, fallback to global search.
 
-    Returns a list of dicts, each with keys: similarity, metadata
+    Returns a dict with keys: results (list of {similarity, metadata}), is_global_fallback (bool)
     """
     collection = get_collection()
+    is_global_fallback = False
 
-    query_params = {
-        "query_texts": [query_text],
-        "n_results": 6,
-    }
+    def _run_query(where_filter=None):
+        params = {"query_texts": [query_text], "n_results": 20}
+        if where_filter:
+            params["where"] = where_filter
+        raw = collection.query(**params)
+        if not raw["ids"] or not raw["ids"][0]:
+            return []
+        out = []
+        for i in range(len(raw["ids"][0])):
+            distance = raw["distances"][0][i]
+            similarity = 1 - distance
+            out.append({
+                "similarity": round(similarity, 4),
+                "metadata": raw["metadatas"][0][i],
+            })
+        return out
 
+    # Step 1: area-filtered search (unless ALL)
     if area and area.upper() != "ALL":
-        query_params["where"] = {"Area": area.upper()}
+        results = _run_query(where_filter={"Area": area.upper()})
+        best = results[0]["similarity"] if results else 0.0
+        if best < 0.60:
+            # Step 2: fallback to global search
+            results = _run_query()
+            is_global_fallback = True
+    else:
+        results = _run_query()
 
-    results = collection.query(**query_params)
-
-    if not results["ids"] or not results["ids"][0]:
-        return []
-
-    top_results = []
-    for i in range(len(results["ids"][0])):
-        distance = results["distances"][0][i]
-        similarity = 1 - distance
-        metadata = results["metadatas"][0][i]
-        top_results.append({
-            "similarity": round(similarity, 4),
-            "metadata": metadata,
-        })
-
-    return top_results
+    return {"results": results, "is_global_fallback": is_global_fallback}
 
 
 def add_single(ticket_data: dict):

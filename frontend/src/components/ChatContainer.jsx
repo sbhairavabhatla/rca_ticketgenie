@@ -5,10 +5,10 @@ import CandidateCard from './CandidateCard'
 const AREAS = ['IDS', 'BP', 'CS', 'CC', 'ALL']
 
 const AREA_LABELS = {
-  IDS: 'Internet / Data Services',
-  BP: 'Billing / Payments',
+  IDS: 'Internet & Data Services',
+  BP: 'Billing & Payments',
   CS: 'Customer Support',
-  CC: 'Cable / Other',
+  CC: 'Cable & Content',
   ALL: 'Search All Areas',
 }
 
@@ -91,7 +91,7 @@ export default function ChatContainer({
                     className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium rounded-lg transition-colors"
                     title={AREA_LABELS[area]}
                   >
-                    {area}
+                    {AREA_LABELS[area]}
                   </button>
                 ))}
               </div>
@@ -103,13 +103,16 @@ export default function ChatContainer({
         {phase === 'loading' && (
           <div className="flex justify-start">
             <div className="bg-gray-800 rounded-2xl px-4 py-3">
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-3">
                 <div className="flex gap-1">
                   <span className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
                   <span className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
                   <span className="w-2 h-2 bg-blue-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
                 </div>
-                <span className="text-sm text-gray-400">Analyzing your complaint...</span>
+                <div className="flex flex-col">
+                  <span className="text-sm text-gray-300">Analyzing intent & matching cases...</span>
+                  <span className="text-[10px] text-gray-500">Searching → Re-ranking → Summarizing</span>
+                </div>
               </div>
             </div>
           </div>
@@ -154,6 +157,12 @@ function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch }) {
 
   return (
     <div>
+      {lastResult?.is_global_fallback && (
+        <div className="flex items-center gap-2 mb-3 px-3 py-2 bg-blue-600/10 border border-blue-500/20 rounded-lg">
+          <span className="text-blue-400 text-sm">ℹ</span>
+          <span className="text-xs text-blue-300">Broadening search to all departments to find the best match.</span>
+        </div>
+      )}
       <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
       <div className="flex flex-col gap-3 mb-3">
         {visible.map((r, idx) => (
