@@ -287,12 +287,6 @@ function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch }) {
 
   return (
     <div>
-      {lastResult?.is_global_fallback && (
-        <div className="flex items-center gap-2 mb-3 px-3 py-2 bg-blue-600/10 border border-blue-500/20 rounded-lg">
-          <span className="text-blue-400 text-sm">ℹ</span>
-          <span className="text-xs text-blue-300">Broadening search to all departments to find the best match.</span>
-        </div>
-      )}
       <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
       <div className="flex flex-col gap-3 mb-3">
         {visible.map((r, idx) => (

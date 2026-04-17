@@ -53,11 +53,22 @@ def test_connection():
 
 
 def get_transitions(issue_key):
-    """Get available transitions for an issue."""
+    """Get available transitions for an issue, with retry for propagation delay."""
     url = f"{JIRA_BASE_URL}/rest/api/3/issue/{issue_key}/transitions"
-    resp = requests.get(url, auth=AUTH, headers=HEADERS)
-    resp.raise_for_status()
-    return resp.json()["transitions"]
+    for attempt in range(3):
+        try:
+            resp = requests.get(url, auth=AUTH, headers=HEADERS, timeout=30)
+            if resp.status_code == 404 and attempt < 2:
+                time.sleep(2)
+                continue
+            resp.raise_for_status()
+            return resp.json()["transitions"]
+        except requests.exceptions.RequestException as e:
+            if attempt < 2:
+                time.sleep(3)
+            else:
+                print(f"\n  [ERROR] get_transitions failed for {issue_key}: {e}")
+                return []
 
 
 # CSV Status → Jira target status name

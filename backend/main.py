@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 import vector_store
 import data_manager
 from graph import run_triage, generate_breakdown
+from jira_sync import create_jira_ticket
 from typing import Optional
 import os
 from openai import OpenAI
@@ -13,11 +14,18 @@ import tempfile
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize data and ChromaDB on startup."""
+    """Initialize data and ChromaDB on startup, then sync with Jira."""
     data_manager.init_tickets_csv()
     data_manager.init_watchlist_csv()
     vector_store.init_collection()
-    vector_store.ingest_csv()
+
+    # Sync ChromaDB with Jira on every startup
+    from jira_sync import incremental_sync
+    try:
+        incremental_sync()
+    except Exception as e:
+        print(f"[WARN] Jira sync failed on startup: {e}. Using existing ChromaDB data.")
+
     yield
 
 
@@ -87,17 +95,23 @@ async def add_to_watchlist(req: WatchlistRequest):
 
 @app.post("/create-ticket")
 async def create_ticket(req: CreateTicketRequest):
-    """Create a new ticket, save to CSV, and sync to ChromaDB."""
-    ticket = data_manager.append_ticket(
-        customer_name=req.customer_name,
-        contact_info=req.contact_info,
+    """Create a new ticket in Jira, then sync to ChromaDB."""
+    # Step 1: Create in Jira (source of truth)
+    jira_key, metadata = create_jira_ticket(
         complaint=req.complaint,
         area=req.area.upper(),
+        customer_name=req.customer_name,
+        contact_info=req.contact_info,
     )
 
-    vector_store.add_single(ticket)
+    # Step 2: Add to ChromaDB so it's searchable immediately
+    vector_store.upsert_batch(
+        ids=[jira_key],
+        documents=[req.complaint],
+        metadatas=[metadata],
+    )
 
-    return {"success": True, "ticket_id": ticket["Ticket #"]}
+    return {"success": True, "ticket_id": jira_key}
 
 
 @app.post("/generate-breakdown")
