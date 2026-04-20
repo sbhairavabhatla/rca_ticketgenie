@@ -20,6 +20,7 @@ export default function ChatContainer({
   onSendMessage,
   onSelectCandidate,
   onRefineSearch,
+  onCreateNewTicket,
   onSelectArea,
   onLike,
   onDislike,
@@ -139,6 +140,7 @@ export default function ChatContainer({
                   lastResult={lastResult}
                   onSelectCandidate={onSelectCandidate}
                   onRefineSearch={onRefineSearch}
+                  onCreateNewTicket={onCreateNewTicket}
                 />
               ) : msg.type === 'breakdown_card' ? (
                 <TicketCard
@@ -198,6 +200,21 @@ export default function ChatContainer({
 
         <div ref={messagesEndRef} />
       </div>
+
+      {/* Create New Ticket shortcut during clarification */}
+      {phase === 'clarification' && (
+        <div className="flex justify-center px-4 pb-2">
+          <button
+            onClick={onCreateNewTicket}
+            className="flex items-center gap-2 px-5 py-2.5 bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 hover:text-emerald-300 text-sm font-medium rounded-xl transition-all border border-emerald-600/30 hover:border-emerald-500/50"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-4 h-4">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+            </svg>
+            None of these match? Create a New Ticket
+          </button>
+        </div>
+      )}
 
       {/* Input Bar — shown for initial input, clarification, and refine search */}
       {(phase === 'input' || phase === 'clarification') && (
@@ -278,7 +295,7 @@ export default function ChatContainer({
 }
 
 
-function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch }) {
+function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch, onCreateNewTicket }) {
   const [page, setPage] = useState(0)
   const results = lastResult?.top_results || []
   const pageSize = 3
@@ -322,12 +339,23 @@ function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch }) {
           )}
         </div>
       )}
-      <button
-        onClick={onRefineSearch}
-        className="w-full px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-gray-400 hover:text-white text-xs rounded-lg transition-colors border border-gray-700/50"
-      >
-        Refine Search with more details
-      </button>
+      <div className="flex gap-2">
+        <button
+          onClick={onRefineSearch}
+          className="flex-1 px-4 py-2 bg-gray-700/50 hover:bg-gray-700 text-gray-400 hover:text-white text-xs rounded-lg transition-colors border border-gray-700/50"
+        >
+          Refine Search with more details
+        </button>
+        <button
+          onClick={onCreateNewTicket}
+          className="flex-1 flex items-center justify-center gap-1.5 px-4 py-2 bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 hover:text-emerald-300 text-xs rounded-lg transition-colors border border-emerald-600/30 hover:border-emerald-500/50"
+        >
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor" className="w-3.5 h-3.5">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
+          </svg>
+          Create New Ticket
+        </button>
+      </div>
     </div>
   )
 }

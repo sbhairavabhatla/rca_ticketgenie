@@ -227,6 +227,15 @@ export default function App() {
     setPhase('new_ticket')
   }
 
+  const onCreateNewTicket = () => {
+    setMessages((prev) => [
+      ...prev,
+      { role: 'assistant', text: 'No worries! Let\'s create a new ticket for your issue.', type: 'text' },
+    ])
+    setTicketForm((f) => ({ ...f, complaint: savedMessage, area: f.area || selectedArea }))
+    setPhase('new_ticket')
+  }
+
   const onWatchlist = () => {
     setShowWatchlist(true)
   }
@@ -290,6 +299,7 @@ export default function App() {
           onWatchlist={onWatchlist}
           onSelectCandidate={onSelectCandidate}
           onRefineSearch={onRefineSearch}
+          onCreateNewTicket={onCreateNewTicket}
           lastResult={lastResult}
           selectedBreakdown={selectedBreakdown}
         />
