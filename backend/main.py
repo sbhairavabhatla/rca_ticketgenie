@@ -1,11 +1,11 @@
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from contextlib import asynccontextmanager
 import vector_store
 import data_manager
 from graph import run_triage, generate_breakdown
-from jira_sync import create_jira_ticket
+from jira_sync import create_jira_ticket, parse_jira_issue
 from typing import Optional
 import os
 from openai import OpenAI
@@ -146,3 +146,49 @@ async def transcribe_audio(audio: UploadFile = File(...)):
     
     except Exception as e:
         return {"error": str(e)}, 500
+
+
+# ── Jira Webhook (real-time sync) ──────────────────────────────
+
+@app.post("/jira-webhook")
+async def jira_webhook(request: Request):
+    """
+    Receive Jira webhook events and sync ChromaDB in real time.
+    Handles: jira:issue_created, jira:issue_updated, jira:issue_deleted
+    """
+    payload = await request.json()
+
+    event = payload.get("webhookEvent", "")
+    issue = payload.get("issue")
+
+    if not event:
+        return {"status": "ignored", "reason": "no webhookEvent"}
+
+    print(f"[WEBHOOK] Event: {event}, Issue: {issue['key'] if issue else 'N/A'}")
+
+    if event in ("jira:issue_created", "jira:issue_updated"):
+        if not issue:
+            return {"status": "ignored", "reason": "no issue data"}
+
+        chroma_id, document, metadata = parse_jira_issue(issue)
+
+        vector_store.upsert_batch(
+            ids=[chroma_id],
+            documents=[document],
+            metadatas=[metadata],
+        )
+        print(f"[WEBHOOK] Upserted {chroma_id} into ChromaDB")
+        return {"status": "ok", "action": "upserted", "key": chroma_id}
+
+    elif event == "jira:issue_deleted":
+        if not issue:
+            return {"status": "ignored", "reason": "no issue data"}
+
+        chroma_id = issue["key"]
+        vector_store.delete_by_id(chroma_id)
+        print(f"[WEBHOOK] Deleted {chroma_id} from ChromaDB")
+        return {"status": "ok", "action": "deleted", "key": chroma_id}
+
+    else:
+        print(f"[WEBHOOK] Ignored event: {event}")
+        return {"status": "ignored", "reason": f"unhandled event: {event}"}

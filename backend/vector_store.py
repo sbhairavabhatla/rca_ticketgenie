@@ -148,6 +148,12 @@ def upsert_batch(ids: list, documents: list, metadatas: list):
     collection.upsert(documents=documents, metadatas=metadatas, ids=ids)
 
 
+def delete_by_id(doc_id: str):
+    """Delete a single record from ChromaDB by its ID."""
+    collection = get_collection()
+    collection.delete(ids=[doc_id])
+
+
 def get_all_metadata() -> dict:
     """Get all document IDs with their metadata. Returns {id: metadata_dict}."""
     collection = get_collection()

@@ -35,17 +35,21 @@ def extraction_node(state: TriageState) -> dict:
         )
         history_text = f"\n\nConversation so far:\n{history_text}"
 
-    prompt = f"""You are a technical data sanitizer for a telecom support system.
-The user has reported a problem. Your job:
-1. Strip ALL PII (names, phone numbers, emails, addresses, account numbers).
-2. Keep the original complaint phrasing as close to the user's words as possible.
-3. Output a single clean sentence describing only the technical issue.
+    prompt = f"""You are a PII removal filter for a telecom support system.
 
-IMPORTANT: Do NOT convert to keywords or comma-separated lists. Preserve the natural language structure of the complaint.
+Your ONLY job: remove any PII (names, phone numbers, emails, addresses, account numbers, SSNs) from the user's message.
 
-User's latest message: "{state['user_message']}"{history_text}
+STRICT RULES:
+- ONLY delete PII. Do NOT add, rephrase, expand, or reword anything.
+- If the message has no PII, return it EXACTLY as-is, word for word.
+- "Bundled Service" → "Bundled Service" (no change, no expansion)
+- "My name is John and my internet is slow" → "my internet is slow"
+- Do NOT convert to keywords or comma-separated lists.
+- Do NOT turn short phrases into full sentences.
 
-Output ONLY the cleaned sentence, nothing else."""
+User's message: "{state['user_message']}"{history_text}
+
+Output ONLY the PII-stripped text, nothing else."""
 
     completion = client.chat.completions.create(
         model="gpt-4o",
