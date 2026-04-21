@@ -49,13 +49,11 @@ export default function TicketCard({
   aiResponse,
   onLike,
   onDislike,
-  onWatchlist,
 }) {
   if (!ticket) return null
 
   const confidencePercent = Math.round((similarity || 0) * 100)
   const ticketStatus = ticket['Status'] || 'Open'
-  const isOpenOrPending = ticketStatus === 'Open' || ticketStatus === 'Pending'
   const sections = parseAISections(aiResponse)
 
   return (
@@ -114,22 +112,14 @@ export default function TicketCard({
           onClick={onLike}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600/20 hover:bg-green-600/40 text-green-400 text-sm rounded-lg transition-colors"
         >
-          👍 Like
+          This Looks Helpful
         </button>
         <button
           onClick={onDislike}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-red-600/20 hover:bg-red-600/40 text-red-400 text-sm rounded-lg transition-colors"
+          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 text-sm rounded-lg transition-colors"
         >
-          👎 Dislike
+          No Relevant Match Found - Create New Ticket
         </button>
-        {isOpenOrPending && (
-          <button
-            onClick={onWatchlist}
-            className="flex items-center gap-1.5 px-3 py-1.5 bg-yellow-600/20 hover:bg-yellow-600/40 text-yellow-400 text-sm rounded-lg transition-colors ml-auto"
-          >
-            🔔 Watch
-          </button>
-        )}
       </div>
     </div>
   )

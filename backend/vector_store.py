@@ -8,6 +8,7 @@ load_dotenv()
 
 CHROMA_PERSIST_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "chroma_db")
 COLLECTION_NAME = "rca_tickets"
+RESOLVED_STATUSES = ["Closed", "Solved"]
 
 METADATA_FIELDS = [
     "Ticket #", "Area", "Status", "Root_Cause", "Resolution",
@@ -79,7 +80,7 @@ def ingest_csv():
 
 
 def search(query_text: str, area: str = "ALL") -> list:
-    """Search ChromaDB for the top 6 most similar tickets.
+    """Search ChromaDB for the top 6 most similar resolved tickets.
     If an area is specified, search only within that area.
 
     Returns a list of dicts, each with keys: similarity, metadata
@@ -91,8 +92,16 @@ def search(query_text: str, area: str = "ALL") -> list:
         "n_results": 6,
     }
 
+    status_filter = {"Status": {"$in": RESOLVED_STATUSES}}
     if area and area.upper() != "ALL":
-        query_params["where"] = {"Area": area.upper()}
+        query_params["where"] = {
+            "$and": [
+                status_filter,
+                {"Area": area.upper()},
+            ]
+        }
+    else:
+        query_params["where"] = status_filter
 
     results = collection.query(**query_params)
 

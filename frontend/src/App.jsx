@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import axios from 'axios'
 import ChatContainer from './components/ChatContainer'
-import WatchlistModal from './components/WatchlistModal'
 
 const API = 'http://localhost:8000'
 
@@ -17,7 +16,6 @@ export default function App() {
   const [conversationHistory, setConversationHistory] = useState([])
   const [lastResult, setLastResult] = useState(null)
   const [selectedBreakdown, setSelectedBreakdown] = useState(null)
-  const [showWatchlist, setShowWatchlist] = useState(false)
   const [toast, setToast] = useState(null)
 
   const [ticketForm, setTicketForm] = useState({
@@ -214,14 +212,14 @@ export default function App() {
 
   // ── Reactions ──
   const onLike = () => {
-    showToast('Thank you for your feedback! Glad we could help.')
+    showToast('Great. You can use this confirmed resolution for the case.')
     resetChat()
   }
 
   const onDislike = () => {
     setMessages((prev) => [
       ...prev,
-      { role: 'assistant', text: 'I\'m sorry that wasn\'t helpful. Let\'s create a new ticket for your specific issue.', type: 'text' },
+      { role: 'assistant', text: 'No relevant resolved match was found for your issue. Let\'s create a new ticket.', type: 'text' },
     ])
     setTicketForm((f) => ({ ...f, complaint: savedMessage, area: f.area || selectedArea }))
     setPhase('new_ticket')
@@ -234,21 +232,6 @@ export default function App() {
     ])
     setTicketForm((f) => ({ ...f, complaint: savedMessage, area: f.area || selectedArea }))
     setPhase('new_ticket')
-  }
-
-  const onWatchlist = () => {
-    setShowWatchlist(true)
-  }
-
-  const onWatchlistSubmit = async (data) => {
-    try {
-      await axios.post(`${API}/add-to-watchlist`, data)
-      setShowWatchlist(false)
-      showToast('You\'ve been added to the watch-list! We\'ll notify you of updates.')
-      resetChat()
-    } catch {
-      showToast('Failed to add to watch-list. Please try again.')
-    }
   }
 
   const onCreateTicket = async (e) => {
@@ -265,9 +248,6 @@ export default function App() {
       setCreatingTicket(false)
     }
   }
-
-  // Determine which ticket to use for watchlist modal
-  const watchlistTicket = selectedBreakdown?.ticket || lastResult?.ticket
 
   return (
     <div className="flex flex-col h-screen bg-gray-950">
@@ -296,7 +276,6 @@ export default function App() {
           onSelectArea={onSelectArea}
           onLike={onLike}
           onDislike={onDislike}
-          onWatchlist={onWatchlist}
           onSelectCandidate={onSelectCandidate}
           onRefineSearch={onRefineSearch}
           onCreateNewTicket={onCreateNewTicket}
@@ -366,16 +345,6 @@ export default function App() {
             </div>
           </form>
         </div>
-      )}
-
-      {/* Watchlist Modal */}
-      {showWatchlist && watchlistTicket && (
-        <WatchlistModal
-          ticketId={watchlistTicket['Ticket #']}
-          targetStatus={watchlistTicket['Status']}
-          onSubmit={onWatchlistSubmit}
-          onClose={() => setShowWatchlist(false)}
-        />
       )}
 
       {/* Toast */}

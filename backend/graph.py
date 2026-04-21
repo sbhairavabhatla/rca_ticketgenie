@@ -11,6 +11,22 @@ load_dotenv()
 client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
 
 
+def _has_detailed_resolution(metadata: dict) -> bool:
+    """Prefer tickets with both a confirmed root cause and a concrete resolution."""
+    return bool((metadata.get("Root_Cause") or "").strip()) and bool((metadata.get("Resolution") or "").strip())
+
+
+def _prioritize_demo_results(results: list) -> list:
+    """Keep semantic ordering, but prefer resolved tickets with richer diagnostic detail."""
+    return sorted(
+        results,
+        key=lambda item: (
+            0 if _has_detailed_resolution(item.get("metadata", {})) else 1,
+            -item.get("similarity", 0),
+        ),
+    )
+
+
 class TriageState(TypedDict):
     user_message: str
     area: str
@@ -65,8 +81,9 @@ Output ONLY the PII-stripped text, nothing else."""
 # ── Node 2: Filtered Semantic Search ───────────────────────────
 
 def search_node(state: TriageState) -> dict:
-    """Query ChromaDB with sanitized query, return top 6."""
+    """Query ChromaDB with sanitized query, return top 6 resolved tickets."""
     results = vector_store.search(state["sanitized_query"], state["area"])
+    results = _prioritize_demo_results(results)
 
     best_similarity = results[0]["similarity"] if results else 0.0
 
@@ -114,7 +131,7 @@ def clarification_node(state: TriageState) -> dict:
         history_text = f"\n\nConversation so far:\n{history_text}"
 
     prompt = f"""You are a telecom support AI agent. The customer reported: "{state['user_message']}"
-We searched for: "{state['sanitized_query']}" in the {state['area']} area but couldn't find a confident match (best similarity: {state['similarity']:.0%}).{history_text}
+We searched only against previously resolved tickets in the {state['area']} area, but couldn't find a confident match (best similarity: {state['similarity']:.0%}).{history_text}
 
 Ask ONE specific, helpful clarifying question to narrow down their issue. For example, ask about error lights, specific error messages, time of day, or affected devices. Keep it conversational and empathetic. 1-2 sentences max."""
 
@@ -150,23 +167,24 @@ def triage_summary_node(state: TriageState) -> dict:
     tickets_block = "\n".join(ticket_lines)
 
     prompt = f"""You are a telecom diagnostic AI. The customer reported: "{state['user_message']}"
-We found {len(results)} historical tickets that may match:
+We found {len(results)} previously resolved tickets that may match:
 
 {tickets_block}
 
 Respond in EXACTLY this JSON format (no markdown, no code fences):
 {{
-  "overview": "A 1-2 sentence general overview of what you found and asking the user to review the tickets below.",
-  "summaries": [
-    "Relates to [issue in plain language] caused by [root cause in plain language]. Currently [Status].",
-    ...one entry per ticket in the same order...
-  ]
+    "overview": "A 1-2 sentence overview highlighting that these are closed tickets with confirmed fixes, and asking the user to review the strongest matches below.",
+    "summaries": [
+        "Resolved a case involving [issue in plain language]; the confirmed root cause was [root cause in plain language], and the proven fix was [resolution in plain language].",
+        ...one entry per ticket in the same order...
+    ]
 }}
 
 Rules:
-- The overview should mention how many cases were found and the main themes.
+- The overview should mention how many resolved cases were found and the main themes.
 - Each summary must be exactly one sentence, plain language, no ticket IDs.
-- Translate technical root causes into human-friendly language.
+- Emphasize confirmed root cause and proven resolution.
+- Translate technical details into human-friendly language.
 - Output valid JSON only. No extra text."""
 
     completion = client.chat.completions.create(
@@ -271,17 +289,18 @@ Analyzing Ticket #{meta.get('Ticket #')}.
 Provide a structured Consultant Breakdown using EXACTLY these three section markers on their own lines:
 
 [SYMPTOM_CORRELATION]
-Explain how the customer's complaint maps to the identified issue.
+    In 2 crisp sentences, explain why this resolved ticket is a strong match for the customer's complaint.
 
 [DIAGNOSTIC_FINDINGS]
-Explain the verified technical root cause in plain language.
+    State the verified technical root cause in plain, direct language. Be specific and decisive.
 
 [ACTION_PLAN]
-Describe the resolution that was successfully applied. Present this as a confirmed fix.
+    Describe the exact fix that worked and what the agent should do or communicate next. Present it as a confirmed resolution.
 
 Rules:
 - Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
-- Keep each section to 2-3 sentences.
+    - Keep each section to 1-2 tight sentences.
+    - Make the output demo-ready: concrete, confident, and actionable.
 - Do NOT include any other headers, numbering, or markdown formatting.
 - Be professional and clear."""
 
