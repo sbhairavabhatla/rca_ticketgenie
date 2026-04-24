@@ -17,12 +17,12 @@ def _has_detailed_resolution(metadata: dict) -> bool:
 
 
 def _prioritize_demo_results(results: list) -> list:
-    """Keep semantic ordering, but prefer resolved tickets with richer diagnostic detail."""
+    """Keep the strongest semantic match first and use diagnostic detail as a tiebreaker."""
     return sorted(
         results,
         key=lambda item: (
-            0 if _has_detailed_resolution(item.get("metadata", {})) else 1,
             -item.get("similarity", 0),
+            0 if _has_detailed_resolution(item.get("metadata", {})) else 1,
         ),
     )
 
@@ -289,19 +289,28 @@ Analyzing Ticket #{meta.get('Ticket #')}.
 Provide a structured Consultant Breakdown using EXACTLY these three section markers on their own lines:
 
 [SYMPTOM_CORRELATION]
-    In 2 crisp sentences, explain why this resolved ticket is a strong match for the customer's complaint.
+In 2 crisp sentences, explain why this resolved ticket is a strong match for the customer's complaint.
 
 [DIAGNOSTIC_FINDINGS]
-    State the verified technical root cause in plain, direct language. Be specific and decisive.
+State the verified technical root cause in plain, direct language. When appropriate, mention which team most likely confirmed the root cause.
 
 [ACTION_PLAN]
-    Describe the exact fix that worked and what the agent should do or communicate next. Present it as a confirmed resolution.
+Write 4 to 6 short numbered steps that explain how the issue was resolved as a handoff workflow across support teams. Each step must start with the team or role name, for example "Tier 1 Support:", "Tier 2 Operations:", "Tier 3 Engineering:", "Billing Team:", "Provisioning Team:", or "Field Support:". Use the teams that best fit the ticket's root cause and resolution. End with the final service-agent confirmation step.
 
 Rules:
 - Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
-    - Keep each section to 1-2 tight sentences.
-    - Make the output demo-ready: concrete, confident, and actionable.
-- Do NOT include any other headers, numbering, or markdown formatting.
+- Keep SYMPTOM_CORRELATION and DIAGNOSTIC_FINDINGS to 1-2 tight sentences each.
+- In ACTION_PLAN, use numbered lines exactly like:
+1. Tier 1 Support: First step
+2. Billing Team: Second step
+3. Tier 2 Operations: Third step
+- Make the workflow read like the real internal process used to resolve the case.
+- Base the team ownership on the ticket details. Do not invent random departments that do not fit the issue.
+- If the issue is billing-related, prefer roles like Tier 1 Support, Billing Team, Revenue Operations, and Service Agent.
+- If the issue is network or service-related, prefer roles like Tier 1 Support, Tier 2 Network Operations, Tier 3 Engineering, Provisioning Team, or Field Support.
+- The final numbered step must always be a customer-facing confirmation from the service agent or support team.
+- Make the output demo-ready: concrete, confident, and actionable.
+- Do NOT include any other headers or markdown formatting outside the required section markers and numbered steps.
 - Be professional and clear."""
 
     else:

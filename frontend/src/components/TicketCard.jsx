@@ -36,10 +36,21 @@ function parseAISections(text) {
   return sections
 }
 
+function parseActionSteps(text) {
+  if (!text) return []
+
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.replace(/^\d+[.)]\s*/, '').trim())
+    .filter(Boolean)
+}
+
 const SECTION_CONFIG = [
   { key: 'symptom', label: 'Symptom Correlation', color: 'bg-blue-600' },
   { key: 'diagnostic', label: 'Diagnostic Findings', color: 'bg-orange-600' },
-  { key: 'action', label: 'Resolution / Action Plan', color: 'bg-green-600' },
+  { key: 'action', label: 'Resolution Steps', color: 'bg-green-600' },
 ]
 
 export default function TicketCard({
@@ -55,6 +66,7 @@ export default function TicketCard({
   const confidencePercent = Math.round((similarity || 0) * 100)
   const ticketStatus = ticket['Status'] || 'Open'
   const sections = parseAISections(aiResponse)
+  const actionSteps = parseActionSteps(sections?.action)
 
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden min-w-[320px]">
@@ -96,7 +108,15 @@ export default function TicketCard({
                   <span className="text-sm font-semibold text-white">{label}</span>
                 </div>
                 <div className="px-4 py-3 bg-gray-800/40">
-                  <p className="text-sm text-gray-300 leading-relaxed">{sections[key]}</p>
+                  {key === 'action' && actionSteps.length > 1 ? (
+                    <ol className="space-y-2 text-sm text-gray-300 leading-relaxed list-decimal list-inside">
+                      {actionSteps.map((step, index) => (
+                        <li key={index}>{step}</li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-line">{sections[key]}</p>
+                  )}
                 </div>
               </div>
             ) : null

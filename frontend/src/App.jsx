@@ -130,7 +130,7 @@ export default function App() {
       } else if (data.status === 'show_candidates') {
         setMessages((prev) => [
           ...prev,
-          { role: 'assistant', text: '', type: 'candidate_cards' },
+          { role: 'assistant', text: '', type: 'candidate_cards', result: data },
         ])
         setTicketForm((f) => ({ ...f, complaint: savedMessage, area }))
         setPhase('show_candidates')

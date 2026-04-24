@@ -179,6 +179,18 @@ def fetch_all_jira_tickets(limit=0):
     return all_issues
 
 
+def fetch_jira_issue(issue_key: str):
+    """Fetch a single Jira issue with the fields needed for ChromaDB sync."""
+    url = f"{JIRA_BASE_URL}/rest/api/3/issue/{issue_key}"
+    params = {
+        "fields": "summary,description,status,labels,updated,created",
+    }
+    resp = requests.get(url, params=params, auth=AUTH, headers={"Accept": "application/json"}, timeout=30)
+    if resp.status_code != 200:
+        raise Exception(f"Jira fetch failed for {issue_key} ({resp.status_code}): {resp.text[:300]}")
+    return resp.json()
+
+
 # ── Issue Parsing ───────────────────────────────────────────────────────
 
 def parse_jira_issue(issue):

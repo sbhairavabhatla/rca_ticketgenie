@@ -136,7 +136,7 @@ export default function ChatContainer({
             >
               {msg.type === 'candidate_cards' ? (
                 <CandidateCards
-                  lastResult={lastResult}
+                  lastResult={msg.result || lastResult}
                   onSelectCandidate={onSelectCandidate}
                   onRefineSearch={onRefineSearch}
                   onCreateNewTicket={onCreateNewTicket}

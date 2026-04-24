@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 import vector_store
 import data_manager
 from graph import run_triage, generate_breakdown
-from jira_sync import create_jira_ticket, parse_jira_issue
+from jira_sync import create_jira_ticket, parse_jira_issue, fetch_jira_issue
 from typing import Optional
 import os
 from openai import OpenAI
@@ -170,7 +170,8 @@ async def jira_webhook(request: Request):
         if not issue:
             return {"status": "ignored", "reason": "no issue data"}
 
-        chroma_id, document, metadata = parse_jira_issue(issue)
+        full_issue = fetch_jira_issue(issue["key"])
+        chroma_id, document, metadata = parse_jira_issue(full_issue)
 
         vector_store.upsert_batch(
             ids=[chroma_id],
