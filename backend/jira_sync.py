@@ -407,6 +407,10 @@ def full_sync(limit=0):
     collection = get_collection()
     print(f"\n[DONE] Full sync complete. ChromaDB now has {collection.count()} records.")
 
+    # Rebuild BM25 keyword index from the freshly synced ChromaDB data
+    from vector_store import rebuild_bm25
+    rebuild_bm25()
+
 
 def incremental_sync():
     """
@@ -478,6 +482,11 @@ def incremental_sync():
     print(f"  Updated: {updated_count}")
     print(f"  Skipped: {skipped_count} (unchanged)")
     print(f"  Total in ChromaDB: {collection.count()}")
+
+    # Rebuild BM25 keyword index only if something actually changed
+    if new_count > 0 or updated_count > 0:
+        from vector_store import rebuild_bm25
+        rebuild_bm25()
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────

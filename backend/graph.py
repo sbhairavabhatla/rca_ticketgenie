@@ -80,20 +80,29 @@ Output ONLY the PII-stripped text, nothing else."""
 
 # ── Node 2: Filtered Semantic Search ───────────────────────────
 
+SIMILARITY_THRESHOLD = 0.55
+
+
 def search_node(state: TriageState) -> dict:
-    """Query ChromaDB with sanitized query, return top 6 resolved tickets."""
+    """Query ChromaDB with sanitized query via hybrid search.
+    Only keeps results at or above the similarity threshold (max 6).
+    If none pass the threshold, returns empty so clarification is triggered.
+    """
     results = vector_store.search(state["sanitized_query"], state["area"])
     results = _prioritize_demo_results(results)
 
-    best_similarity = results[0]["similarity"] if results else 0.0
+    # Filter to only results that meet the threshold
+    filtered = [r for r in results if r.get("similarity", 0.0) >= SIMILARITY_THRESHOLD]
+
+    best_similarity = filtered[0]["similarity"] if filtered else 0.0
 
     print(f"[DEBUG] Sanitized query: {state['sanitized_query']}")
-    print(f"[DEBUG] Best similarity: {best_similarity}")
-    for i, r in enumerate(results[:3]):
-        print(f"[DEBUG] Result #{i+1}: sim={r['similarity']}, complaint={r['metadata'].get('Customer Complaint','')[:60]}")
+    print(f"[DEBUG] Total results: {len(results)}, Above {SIMILARITY_THRESHOLD:.0%}: {len(filtered)}")
+    for i, r in enumerate(filtered[:3]):
+        print(f"[DEBUG] Result #{i+1}: sim={r['similarity']}, rrf={r.get('rrf_score', 'n/a')}, complaint={r['metadata'].get('Customer Complaint','')[:60]}")
 
     return {
-        "top_results": results,
+        "top_results": filtered,
         "similarity": best_similarity,
     }
 

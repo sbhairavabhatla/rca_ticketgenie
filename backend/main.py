@@ -15,7 +15,6 @@ import tempfile
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Initialize data and ChromaDB on startup, then sync with Jira."""
-    data_manager.init_tickets_csv()
     data_manager.init_watchlist_csv()
     vector_store.init_collection()
 
@@ -25,6 +24,9 @@ async def lifespan(app: FastAPI):
         incremental_sync()
     except Exception as e:
         print(f"[WARN] Jira sync failed on startup: {e}. Using existing ChromaDB data.")
+
+    # Rebuild BM25 index from ChromaDB (now contains all Jira-synced tickets)
+    vector_store.rebuild_bm25()
 
     yield
 
