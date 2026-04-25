@@ -48,9 +48,9 @@ function parseActionSteps(text) {
 }
 
 const SECTION_CONFIG = [
-  { key: 'symptom', label: 'Symptom Correlation', color: 'bg-blue-600' },
-  { key: 'diagnostic', label: 'Diagnostic Findings', color: 'bg-orange-600' },
-  { key: 'action', label: 'Resolution Steps', color: 'bg-green-600' },
+  { key: 'symptom', label: 'Symptom Correlation', accent: 'border-l-blue-500' },
+  { key: 'diagnostic', label: 'Diagnostic Findings', accent: 'border-l-orange-400' },
+  { key: 'action', label: 'Resolution Steps', accent: 'border-l-emerald-500' },
 ]
 
 export default function TicketCard({
@@ -60,6 +60,7 @@ export default function TicketCard({
   aiResponse,
   onLike,
   onDislike,
+  onWatchlist,
 }) {
   if (!ticket) return null
 
@@ -98,16 +99,16 @@ export default function TicketCard({
       </div>
 
       {/* AI Analysis */}
-      <div className="px-4 py-4 border-b border-gray-700/50 space-y-4">
-        <p className="text-xs font-semibold text-blue-400 uppercase tracking-wide">AI Analysis</p>
+      <div className="px-4 py-4 border-b border-gray-700/50 space-y-3">
+        <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide">AI Analysis</p>
         {sections ? (
-          SECTION_CONFIG.map(({ key, label, color }) =>
+          SECTION_CONFIG.map(({ key, label, accent }) =>
             sections[key] ? (
-              <div key={key} className="rounded-xl border border-gray-700/60 shadow-sm overflow-hidden">
-                <div className={`${color} px-4 py-2 rounded-t-xl`}>
-                  <span className="text-sm font-semibold text-white">{label}</span>
+              <div key={key} className={`rounded-lg border border-gray-700/60 border-l-2 ${accent} bg-gray-800/30 overflow-hidden`}>
+                <div className="px-4 py-2 border-b border-gray-700/40">
+                  <span className="inline-block text-xs font-semibold text-blue-300 uppercase tracking-wide bg-blue-600/15 px-2 py-0.5 rounded">{label}</span>
                 </div>
-                <div className="px-4 py-3 bg-gray-800/40">
+                <div className="px-4 py-3">
                   {key === 'action' && actionSteps.length > 1 ? (
                     <ol className="space-y-2 text-sm text-gray-300 leading-relaxed list-decimal list-inside">
                       {actionSteps.map((step, index) => (
@@ -127,20 +128,43 @@ export default function TicketCard({
       </div>
 
       {/* Action Buttons */}
-      <div className="px-4 py-3 flex items-center gap-2">
-        <button
-          onClick={onLike}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600/20 hover:bg-green-600/40 text-green-400 text-sm rounded-lg transition-colors"
-        >
-          This Looks Helpful
-        </button>
-        <button
-          onClick={onDislike}
-          className="ml-auto flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-400 text-sm rounded-lg transition-colors"
-        >
-          No Relevant Match Found - Create New Ticket
-        </button>
-      </div>
+      {(ticketStatus === 'Open' || ticketStatus === 'Pending') ? (
+        <div className="flex border-t border-gray-700">
+          <button
+            onClick={onLike}
+            className="flex-1 py-3 text-sm text-gray-400 hover:text-white hover:bg-gray-800/60 transition-colors border-r border-gray-700"
+          >
+            This Looks Helpful
+          </button>
+          <button
+            onClick={onWatchlist}
+            className="flex-1 py-3 text-sm text-gray-400 hover:text-white hover:bg-gray-800/60 transition-colors border-r border-gray-700"
+          >
+            Add to Watchlist
+          </button>
+          <button
+            onClick={onDislike}
+            className="flex-1 py-3 text-sm text-gray-400 hover:text-white hover:bg-gray-800/60 transition-colors"
+          >
+            Create New Ticket
+          </button>
+        </div>
+      ) : (
+        <div className="flex border-t border-gray-700">
+          <button
+            onClick={onLike}
+            className="flex-1 py-3 text-sm text-gray-400 hover:text-white hover:bg-gray-800/60 transition-colors border-r border-gray-700"
+          >
+            This Looks Helpful
+          </button>
+          <button
+            onClick={onDislike}
+            className="flex-1 py-3 text-sm text-gray-400 hover:text-white hover:bg-gray-800/60 transition-colors"
+          >
+            No Relevant Match Found - Create New Ticket
+          </button>
+        </div>
+      )}
     </div>
   )
 }

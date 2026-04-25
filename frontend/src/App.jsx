@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import axios from 'axios'
 import ChatContainer from './components/ChatContainer'
+import WatchlistModal from './components/WatchlistModal'
 
 const API = 'http://localhost:8000'
 
@@ -17,6 +18,7 @@ export default function App() {
   const [lastResult, setLastResult] = useState(null)
   const [selectedBreakdown, setSelectedBreakdown] = useState(null)
   const [toast, setToast] = useState(null)
+  const [watchlistTicket, setWatchlistTicket] = useState(null)
 
   const [ticketForm, setTicketForm] = useState({
     customer_name: '',
@@ -225,6 +227,23 @@ export default function App() {
     setPhase('new_ticket')
   }
 
+  const onWatchlist = () => {
+    if (selectedBreakdown?.ticket) {
+      setWatchlistTicket(selectedBreakdown.ticket)
+    }
+  }
+
+  const onWatchlistSubmit = async (formData) => {
+    try {
+      await axios.post(`${API}/add-to-watchlist`, formData)
+      setWatchlistTicket(null)
+      showToast(`Added to watchlist for Ticket #${formData.ticket_id}`)
+      resetChat()
+    } catch {
+      showToast('Failed to add to watchlist. Please try again.')
+    }
+  }
+
   const onCreateNewTicket = () => {
     setMessages((prev) => [
       ...prev,
@@ -253,9 +272,30 @@ export default function App() {
     <div className="flex flex-col h-screen bg-gray-950">
       {/* Header */}
       <header className="flex items-center justify-between px-6 py-4 border-b border-gray-800 bg-gray-900/80 backdrop-blur">
-        <div className="flex items-baseline gap-1">
-          <span className="text-2xl font-bold text-white tracking-tight">RCA</span>
-          <span className="text-sm text-gray-500 font-light">agent</span>
+        <div className="flex items-center gap-2">
+          {/* TicketGenie icon */}
+          <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-8 h-8">
+            <defs>
+              <linearGradient id="tg-grad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#38bdf8"/>
+                <stop offset="100%" stopColor="#2563eb"/>
+              </linearGradient>
+            </defs>
+            {/* Document body */}
+            <rect x="10" y="18" width="36" height="38" rx="4" fill="url(#tg-grad)"/>
+            {/* Page curl */}
+            <path d="M34 18 L46 18 L46 30 Z" fill="#1d4ed8" opacity="0.5"/>
+            {/* Lines on document */}
+            <rect x="16" y="38" width="20" height="2.5" rx="1.25" fill="white" opacity="0.4"/>
+            <rect x="16" y="44" width="14" height="2.5" rx="1.25" fill="white" opacity="0.3"/>
+            {/* Running figure */}
+            <circle cx="38" cy="16" r="4" fill="#38bdf8"/>
+            <path d="M38 20 C35 24 30 26 28 30" stroke="#38bdf8" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M38 20 C41 24 44 25 45 29" stroke="#2563eb" strokeWidth="2.5" strokeLinecap="round"/>
+            <path d="M28 30 C26 33 27 36 25 38" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round"/>
+            <path d="M45 29 C47 32 46 35 48 37" stroke="#2563eb" strokeWidth="2" strokeLinecap="round"/>
+          </svg>
+          <span className="text-xl font-bold text-white tracking-tight">TicketGenie</span>
         </div>
         <button
           onClick={resetChat}
@@ -276,6 +316,7 @@ export default function App() {
           onSelectArea={onSelectArea}
           onLike={onLike}
           onDislike={onDislike}
+          onWatchlist={onWatchlist}
           onSelectCandidate={onSelectCandidate}
           onRefineSearch={onRefineSearch}
           onCreateNewTicket={onCreateNewTicket}
@@ -337,7 +378,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={resetChat}
+                onClick={() => setPhase('result')}
                 className="px-4 py-2.5 text-gray-400 hover:text-white text-sm rounded-lg transition-colors"
               >
                 Cancel
@@ -345,6 +386,16 @@ export default function App() {
             </div>
           </form>
         </div>
+      )}
+
+      {/* Watchlist Modal */}
+      {watchlistTicket && (
+        <WatchlistModal
+          ticketId={watchlistTicket['Ticket #']}
+          targetStatus="Closed"
+          onSubmit={onWatchlistSubmit}
+          onClose={() => setWatchlistTicket(null)}
+        />
       )}
 
       {/* Toast */}

@@ -24,6 +24,7 @@ export default function ChatContainer({
   onSelectArea,
   onLike,
   onDislike,
+  onWatchlist,
   lastResult,
   selectedBreakdown,
 }) {
@@ -148,6 +149,7 @@ export default function ChatContainer({
                   aiResponse={selectedBreakdown?.breakdown}
                   onLike={onLike}
                   onDislike={onDislike}
+                  onWatchlist={onWatchlist}
                 />
               ) : (
                 <p className="whitespace-pre-wrap text-sm leading-relaxed">{msg.text}</p>
@@ -303,7 +305,6 @@ function CandidateCards({ lastResult, onSelectCandidate, onRefineSearch, onCreat
   return (
     <div>
       <p className="text-sm text-gray-300 mb-3">{lastResult?.response}</p>
-      <p className="text-xs text-gray-500 mb-3">Showing only closed tickets with confirmed root causes and proven resolutions.</p>
       <div className="flex flex-col gap-3 mb-3">
         {visible.map((r, idx) => (
           <CandidateCard

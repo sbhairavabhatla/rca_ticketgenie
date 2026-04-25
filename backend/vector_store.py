@@ -47,9 +47,8 @@ def _init_bm25():
             print("[BM25] Collection not ready yet, skipping index build.")
             return
 
-        # Pull all resolved tickets from ChromaDB
+        # Pull all tickets from ChromaDB
         result = _collection.get(
-            where={"Status": {"$in": RESOLVED_STATUSES}},
             include=["documents", "metadatas"],
         )
 
@@ -58,7 +57,7 @@ def _init_bm25():
         metadatas = result.get("metadatas") or []
 
         if not ids:
-            print("[BM25] No resolved tickets in ChromaDB yet — index will be built after sync.")
+            print("[BM25] No tickets in ChromaDB yet — index will be built after sync.")
             _bm25_index = None
             _bm25_corpus = []
             return
@@ -75,7 +74,7 @@ def _init_bm25():
             tokenized_docs.append(tokens)
 
         _bm25_index = BM25Okapi(tokenized_docs)
-        print(f"[BM25] Index built from ChromaDB with {len(_bm25_corpus)} resolved tickets.")
+        print(f"[BM25] Index built from ChromaDB with {len(_bm25_corpus)} tickets.")
     except Exception as e:
         print(f"[WARN] BM25 init failed: {e}. Keyword search disabled.")
         _bm25_index = None
@@ -128,17 +127,16 @@ def _semantic_search(query_text: str, area: str, n: int = 20) -> list:
     """ChromaDB cosine similarity search. Returns list of {id, similarity, metadata}."""
     collection = get_collection()
 
-    status_filter = {"Status": {"$in": RESOLVED_STATUSES}}
     where = (
-        {"$and": [status_filter, {"Area": area.upper()}]}
+        {"Area": area.upper()}
         if area and area.upper() != "ALL"
-        else status_filter
+        else None
     )
 
     results = collection.query(
         query_texts=[query_text],
         n_results=n,
-        where=where,
+        **(({"where": where}) if where else {}),
     )
 
     if not results["ids"] or not results["ids"][0]:
