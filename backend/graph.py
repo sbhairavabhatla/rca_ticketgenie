@@ -162,21 +162,20 @@ def triage_summary_node(state: TriageState) -> dict:
     results = state.get("top_results") or []
 
     # Build a concise summary of each result for the LLM
+    # Only Customer Complaint + Root_Cause are sent — resolution/status are intentionally excluded.
     ticket_lines = []
     for i, r in enumerate(results, 1):
         meta = r["metadata"]
+        root_cause = (meta.get("Root_Cause") or "").strip()
         ticket_lines.append(
-            f"{i}. Ticket #{meta.get('Ticket #')}: "
-            f"Complaint=\"{meta.get('Customer Complaint')}\", "
-            f"Root_Cause=\"{meta.get('Root_Cause')}\", "
-            f"Status=\"{meta.get('Status')}\", "
-            f"Area=\"{meta.get('Area')}\""
+            f"{i}. Complaint=\"{meta.get('Customer Complaint')}\", "
+            f"Root_Cause=\"{root_cause if root_cause else '__MISSING__'}\""
         )
 
     tickets_block = "\n".join(ticket_lines)
 
     prompt = f"""You are a telecom diagnostic AI. The customer reported: "{state['user_message']}"
-We found {len(results)} previously resolved tickets that may match:
+We found {len(results)} tickets that may match:
 
 {tickets_block}
 
@@ -184,23 +183,24 @@ Respond in EXACTLY this JSON format (no markdown, no code fences):
 {{
     "overview": "A single sentence that says 'Here are the tickets matching the current issue' followed by a brief comma-separated list of the main root cause themes found across these tickets (e.g. interference, congestion, outdated equipment, external damage), ending with 'Please review the strongest matches below.' Do NOT mention counts or closed/resolved status.",
     "summaries": [
-        "Resolved a case involving [issue in plain language]; the confirmed root cause was [root cause in plain language], and the proven fix was [resolution in plain language].",
-        ...one entry per ticket in the same order...
+        "<2-3 sentence plain-language explanation of the root cause per ticket, in the same order>",
+        ...
     ]
 }}
 
-Rules:
-- The overview should mention how many resolved cases were found and the main themes.
-- Each summary must be exactly one sentence, plain language, no ticket IDs.
-- Emphasize confirmed root cause and proven resolution.
-- Translate technical details into human-friendly language.
+Rules for each entry in "summaries":
+- Look ONLY at the ticket's Complaint and Root_Cause. Do NOT invent a resolution or fix.
+- Elaborate the Root_Cause in 2-3 plain, human-friendly sentences: explain WHAT the underlying cause was and WHY it produced the reported symptom. Add light technical context where helpful, but keep it readable for a non-engineer.
+- Do NOT start with "Resolved a case" or any similar wording. Do NOT mention status (open/closed/pending). Do NOT mention any fix, resolution, or next steps.
+- If Root_Cause is "__MISSING__" or empty, the summary MUST be exactly: "No root cause provided yet."
+- No ticket IDs.
 - Output valid JSON only. No extra text."""
 
     completion = client.chat.completions.create(
         model="gpt-4o",
         messages=[{"role": "system", "content": prompt}],
         temperature=0.5,
-        max_tokens=500,
+        max_tokens=1000,
     )
 
     try:
@@ -280,10 +280,29 @@ def run_triage(user_message: str, area: str, conversation_history: list = None) 
 
 def generate_breakdown(ticket_metadata: dict, user_message: str) -> str:
     """Generate a Consultant Breakdown for a specific ticket (used by /generate-breakdown).
-    Status-aware: Closed/Solved tickets get a proven resolution narrative,
-    Open/Pending tickets get a preliminary diagnosis narrative."""
+    Status-aware:
+      - Closed/Solved → proven Resolution Steps narrative.
+      - Pending       → Current Status & Blocker (steps done + Pending_Reason).
+      - Open          → fixed generic In-Progress Actions (no Pending_Reason used).
+    """
     meta = ticket_metadata
     ticket_status = meta.get("Status", "").strip()
+
+    # If a Closed/Solved/Pending ticket has no recorded root cause, skip the LLM
+    # and return a fixed "no data" breakdown.
+    root_cause_val = (meta.get("Root_Cause") or "").strip()
+    has_root_cause = bool(root_cause_val) and root_cause_val.upper() not in ("N/A", "NA", "NONE")
+
+    if ticket_status in ("Closed", "Solved", "Pending") and not has_root_cause:
+        return (
+            "[SYMPTOM_CORRELATION]\n"
+            "This match is purely based on the issue reported by the customer, "
+            "since this ticket has no recorded root cause.\n\n"
+            "[DIAGNOSTIC_FINDINGS]\n"
+            "No root cause provided yet.\n\n"
+            "[ACTION_PLAN]\n"
+            "No resolution steps are provided.\n"
+        )
 
     if ticket_status in ("Closed", "Solved"):
         status_context = f"""This ticket is RESOLVED (Status: {ticket_status}).
@@ -327,8 +346,8 @@ Rules:
 - Do NOT include any other headers or markdown formatting outside the required section markers and numbered steps.
 - Be professional, technical, and concrete."""
 
-    else:
-        status_context = f"""This ticket is STILL OPEN (Status: {ticket_status}).
+    elif ticket_status == "Pending":
+        status_context = f"""This ticket is PENDING (Status: {ticket_status}).
 Preliminary Root Cause: {meta.get('Root_Cause')}
 Pending Reason: {meta.get('Pending_Reason')}"""
 
@@ -337,39 +356,48 @@ Analyzing Ticket #{meta.get('Ticket #')}.
 
 {status_context}
 
-IMPORTANT: This ticket has NOT been resolved yet. Do NOT present any information as a confirmed fix.
+IMPORTANT: This ticket is PENDING — work has begun but is currently blocked. Do NOT present anything as a confirmed final fix.
 
 Provide a structured Consultant Breakdown using EXACTLY these three section markers on their own lines:
 
 [SYMPTOM_CORRELATION]
-Explain how the customer's complaint maps to the identified issue.
+Explain in 1-2 sentences how the customer's complaint maps to the identified issue.
 
 [DIAGNOSTIC_FINDINGS]
 Present the root cause as an initial assessment that is still under investigation. Use language like "initial analysis suggests" or "the preliminary diagnosis indicates."
 
 [ACTION_PLAN]
-Write numbered steps following the Incident Lifecycle workflow: Initial Triage & Data Gathering → Technical Root Cause Analysis → Cross-Functional Handoff → In-Progress Work → Customer Communication. Use 4-5 steps for simple in-progress cases and 6-7 steps for complex ones. Choose the count based on THIS ticket's actual complexity — do NOT pad.
+Write numbered steps describing (a) what teams have already done so far (past tense), and (b) what is currently blocking progress, explicitly referencing the pending reason ("{meta.get('Pending_Reason')}"). Use 4-5 steps for simple cases and 6-7 steps for complex ones — choose based on actual complexity, do NOT pad.
 
-Each step MUST be technically specific so a new support engineer could continue the work. Include concrete technical details such as: log sources reviewed (CMTS, OLT, RADIUS, billing ledger), tools and diagnostic commands used (signal/SNR readings, traceroute, DOCSIS config check, OSS/BSS lookup), specific configuration items (firmware versions, VLAN, service profile, subscription flag), and the precise corrective action either already taken or planned (e.g. "pushed updated DOCSIS config to modem", "scheduled fiber splice repair at splice point S-12", "awaiting Engineering approval to roll back firmware v3.1.0"). Avoid generic phrases like "investigated the issue" — always say HOW.
+Each step MUST be technically specific (log sources, tools, configuration items, exact corrective actions taken or planned). Avoid generic phrases like "investigated the issue".
 
-Mark already-completed steps in past tense and remaining in-progress / upcoming steps in present or future tense. Reference the pending reason ("{meta.get('Pending_Reason')}") naturally in one of the in-progress steps. Each step must start with the team or role name followed by a colon. Use ONLY these team names (do NOT prefix with "Tier 1", "Tier 2", "Tier 3"): "Support", "Network Operations", "Engineering", "Field Support", "Provisioning", "Billing", "Revenue Operations", "Service Agent". End with a Service Agent customer-update step that is transparent and empathetic about what is still pending.
+Each step must start with the team or role name followed by a colon. Use ONLY these team names: "Support", "Network Operations", "Engineering", "Field Support", "Provisioning", "Billing", "Revenue Operations", "Service Agent". End with a Service Agent step that transparently and empathetically tells the customer what is currently pending and why.
 
 Rules:
-- Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
+- Start each section with the marker on its own line.
 - Keep SYMPTOM_CORRELATION and DIAGNOSTIC_FINDINGS to 1-2 tight sentences each.
-- In ACTION_PLAN, use numbered lines exactly like:
+- Numbered steps look like:
 1. Support: Pulled modem logs and confirmed repeated T3 timeouts since 14:22 UTC.
 2. Network Operations: Identified ingress noise on upstream channel 3 dropping SNR to 21 dB.
-3. Engineering: Currently analyzing whether a recent firmware push (v3.1.0) is contributing; rollback pending change-window approval.
-4. Service Agent: Informed customer that the issue is being actively worked and provided an ETA for the next update.
-- Use 4-5 steps for simple cases, 6-7 for complex ones.
-- Do NOT use "Tier 1", "Tier 2", or "Tier 3" anywhere. Use only the bare team names listed above.
-- Base team ownership and technical actions on this ticket's actual root cause and pending reason.
-- For network/service issues prefer Support, Network Operations, Engineering, Provisioning, Field Support, Service Agent and reference network-layer specifics.
-- For billing issues prefer Support, Billing, Revenue Operations, Service Agent and reference billing-system specifics.
-- Do NOT present anything as a confirmed final fix — this ticket is still open.
-- Do NOT include any other headers or markdown formatting outside the required section markers and numbered steps.
+3. Engineering: Currently blocked — awaiting change-window approval to roll back firmware v3.1.0.
+4. Service Agent: Informed customer the issue is being actively worked and shared the next-update ETA.
+- Do NOT use "Tier 1/2/3" anywhere.
+- Do NOT present anything as a confirmed final fix.
 - Be professional, technical, and concrete."""
+
+    else:
+        # Open (or any other non-Closed/Pending status). FIXED, GENERIC content.
+        # Per requirement: do NOT look at Pending_Reason for Open tickets.
+        return (
+            "[SYMPTOM_CORRELATION]\n"
+            f"The customer's complaint (\"{user_message}\") aligns with the issue captured in this ticket, "
+            f"which is currently {ticket_status.lower() or 'open'} and under initial handling.\n\n"
+            "[DIAGNOSTIC_FINDINGS]\n"
+            "No confirmed root cause yet — the ticket has just entered the queue and analysis is pending.\n\n"
+            "[ACTION_PLAN]\n"
+            "1. Support: Ticket created by the support team and assigned to the queue for initial assessment.\n"
+            "2. Service Agent: Work in progress — the team is actively reviewing the case; updates will follow as the investigation progresses.\n"
+        )
 
     completion = client.chat.completions.create(
         model="gpt-4o",

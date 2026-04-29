@@ -65,6 +65,13 @@ const SECTION_CONFIG = [
   { key: 'action', label: 'Resolution Steps', accent: 'border-l-emerald-500' },
 ]
 
+const ACTION_LABEL_BY_STATUS = {
+  Closed: 'Resolution Steps',
+  Solved: 'Resolution Steps',
+  Pending: 'Current Status & Blocker',
+  Open: 'In-Progress Actions',
+}
+
 export default function TicketCard({
   ticket,
   similarity,
@@ -80,6 +87,7 @@ export default function TicketCard({
   const ticketStatus = ticket['Status'] || 'Open'
   const sections = parseAISections(aiResponse)
   const actionSteps = parseActionSteps(sections?.action)
+  const actionLabel = ACTION_LABEL_BY_STATUS[ticketStatus] || 'Resolution Steps'
 
   return (
     <div className="bg-gray-900 border border-gray-700 rounded-xl overflow-hidden min-w-[320px]">
@@ -118,7 +126,7 @@ export default function TicketCard({
             sections[key] ? (
               <div key={key} className={`rounded-lg border border-gray-700/60 border-l-2 ${accent} bg-gray-800/30 overflow-hidden`}>
                 <div className="px-4 py-2 border-b border-gray-700/40">
-                  <span className="inline-block text-xs font-semibold text-blue-300 uppercase tracking-wide bg-blue-600/15 px-2 py-0.5 rounded">{label}</span>
+                  <span className="inline-block text-xs font-semibold text-blue-300 uppercase tracking-wide bg-blue-600/15 px-2 py-0.5 rounded">{key === 'action' ? actionLabel : label}</span>
                 </div>
                 <div className="px-4 py-3">
                   {key === 'action' && actionSteps.length > 0 ? (
