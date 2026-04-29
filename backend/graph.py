@@ -182,7 +182,7 @@ We found {len(results)} previously resolved tickets that may match:
 
 Respond in EXACTLY this JSON format (no markdown, no code fences):
 {{
-    "overview": "A 1-2 sentence overview highlighting that these are closed tickets with confirmed fixes, and asking the user to review the strongest matches below.",
+    "overview": "A single sentence that says 'Here are the tickets matching the current issue' followed by a brief comma-separated list of the main root cause themes found across these tickets (e.g. interference, congestion, outdated equipment, external damage), ending with 'Please review the strongest matches below.' Do NOT mention counts or closed/resolved status.",
     "summaries": [
         "Resolved a case involving [issue in plain language]; the confirmed root cause was [root cause in plain language], and the proven fix was [resolution in plain language].",
         ...one entry per ticket in the same order...
@@ -304,23 +304,28 @@ In 2 crisp sentences, explain why this resolved ticket is a strong match for the
 State the verified technical root cause in plain, direct language. When appropriate, mention which team most likely confirmed the root cause.
 
 [ACTION_PLAN]
-Write 4 to 6 short numbered steps that explain how the issue was resolved as a handoff workflow across support teams. Each step must start with the team or role name, for example "Tier 1 Support:", "Tier 2 Operations:", "Tier 3 Engineering:", "Billing Team:", "Provisioning Team:", or "Field Support:". Use the teams that best fit the ticket's root cause and resolution. End with the final service-agent confirmation step.
+Write numbered steps that follow the Incident Lifecycle workflow: (1) Initial Triage & Data Gathering, (2) Technical Root Cause Analysis, (3) Cross-Functional Resolution with the specific technical fix, (4) Verification, (5) Customer Communication. Use 4-5 steps for simple/straightforward resolutions and 6-7 steps for complex multi-team resolutions. Choose the count based on the actual complexity of THIS ticket's root cause and resolution — do NOT pad.
+
+Each step MUST be technically specific and actionable so a new support engineer reading it could repeat the resolution. Include concrete technical details such as: log sources checked (e.g. CMTS logs, OLT alarms, RADIUS auth logs, billing ledger entries), commands or tools used (e.g. ping/traceroute, signal level checks, SNR/MER readings, DOCSIS provisioning, ONT firmware push, RPD reboot, BGP route flap check, OSS/BSS lookups), exact configuration items (e.g. firmware version, VLAN ID, service profile, subscription flag, billing cycle code), and the specific corrective action taken (e.g. "pushed firmware v2.4.1 to ONT via OLT", "updated billing ledger status from PENDING to ACTIVE", "re-provisioned cable modem with correct DOCSIS config file", "replaced damaged fiber strand at splice point"). Avoid generic phrases like "investigated the issue" or "resolved the problem" — always say HOW.
+
+Each step must start with the team or role name followed by a colon. Use ONLY these team names (do NOT prefix with "Tier 1", "Tier 2", "Tier 3"): "Support", "Network Operations", "Engineering", "Field Support", "Provisioning", "Billing", "Revenue Operations", "Service Agent". End with a Service Agent step containing a brief, empathetic customer-communication note explaining the technical root cause in clear terms.
 
 Rules:
 - Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
 - Keep SYMPTOM_CORRELATION and DIAGNOSTIC_FINDINGS to 1-2 tight sentences each.
 - In ACTION_PLAN, use numbered lines exactly like:
-1. Tier 1 Support: First step
-2. Billing Team: Second step
-3. Tier 2 Operations: Third step
-- Make the workflow read like the real internal process used to resolve the case.
-- Base the team ownership on the ticket details. Do not invent random departments that do not fit the issue.
-- If the issue is billing-related, prefer roles like Tier 1 Support, Billing Team, Revenue Operations, and Service Agent.
-- If the issue is network or service-related, prefer roles like Tier 1 Support, Tier 2 Network Operations, Tier 3 Engineering, Provisioning Team, or Field Support.
-- The final numbered step must always be a customer-facing confirmation from the service agent or support team.
-- Make the output demo-ready: concrete, confident, and actionable.
+1. Support: Pulled CMTS logs and confirmed T3/T4 timeouts on customer's modem MAC.
+2. Network Operations: Identified upstream SNR drop to 22 dB on node N-417, indicating ingress noise.
+3. Field Support: Dispatched technician who located and replaced a corroded F-connector at the tap.
+4. Service Agent: Notified customer that a faulty connector was causing the signal loss and confirmed restored speeds.
+- Use 4-5 steps for simple resolutions, 6-7 for complex ones. Do NOT always produce the same count.
+- Do NOT use "Tier 1", "Tier 2", or "Tier 3" anywhere. Use only the bare team names listed above.
+- Base team ownership and technical actions on this ticket's actual root cause and resolution. Do not invent unrelated work.
+- For billing issues prefer Support, Billing, Revenue Operations, Service Agent and reference billing-system specifics (ledger entries, subscription flags, charge codes, proration logic).
+- For network/service issues prefer Support, Network Operations, Engineering, Provisioning, Field Support, Service Agent and reference network-layer specifics.
+- The final step must be a Service Agent customer-facing message that is transparent and empathetic.
 - Do NOT include any other headers or markdown formatting outside the required section markers and numbered steps.
-- Be professional and clear."""
+- Be professional, technical, and concrete."""
 
     else:
         status_context = f"""This ticket is STILL OPEN (Status: {ticket_status}).
@@ -343,18 +348,33 @@ Explain how the customer's complaint maps to the identified issue.
 Present the root cause as an initial assessment that is still under investigation. Use language like "initial analysis suggests" or "the preliminary diagnosis indicates."
 
 [ACTION_PLAN]
-Explain why the ticket is still pending ("{meta.get('Pending_Reason')}") and what the customer can expect next. Be transparent that this is still being worked on.
+Write numbered steps following the Incident Lifecycle workflow: Initial Triage & Data Gathering → Technical Root Cause Analysis → Cross-Functional Handoff → In-Progress Work → Customer Communication. Use 4-5 steps for simple in-progress cases and 6-7 steps for complex ones. Choose the count based on THIS ticket's actual complexity — do NOT pad.
+
+Each step MUST be technically specific so a new support engineer could continue the work. Include concrete technical details such as: log sources reviewed (CMTS, OLT, RADIUS, billing ledger), tools and diagnostic commands used (signal/SNR readings, traceroute, DOCSIS config check, OSS/BSS lookup), specific configuration items (firmware versions, VLAN, service profile, subscription flag), and the precise corrective action either already taken or planned (e.g. "pushed updated DOCSIS config to modem", "scheduled fiber splice repair at splice point S-12", "awaiting Engineering approval to roll back firmware v3.1.0"). Avoid generic phrases like "investigated the issue" — always say HOW.
+
+Mark already-completed steps in past tense and remaining in-progress / upcoming steps in present or future tense. Reference the pending reason ("{meta.get('Pending_Reason')}") naturally in one of the in-progress steps. Each step must start with the team or role name followed by a colon. Use ONLY these team names (do NOT prefix with "Tier 1", "Tier 2", "Tier 3"): "Support", "Network Operations", "Engineering", "Field Support", "Provisioning", "Billing", "Revenue Operations", "Service Agent". End with a Service Agent customer-update step that is transparent and empathetic about what is still pending.
 
 Rules:
 - Start each section with the marker on its own line, e.g. "[SYMPTOM_CORRELATION]"
-- Keep each section to 2-3 sentences.
-- Do NOT include any other headers, numbering, or markdown formatting.
-- Be professional and clear."""
+- Keep SYMPTOM_CORRELATION and DIAGNOSTIC_FINDINGS to 1-2 tight sentences each.
+- In ACTION_PLAN, use numbered lines exactly like:
+1. Support: Pulled modem logs and confirmed repeated T3 timeouts since 14:22 UTC.
+2. Network Operations: Identified ingress noise on upstream channel 3 dropping SNR to 21 dB.
+3. Engineering: Currently analyzing whether a recent firmware push (v3.1.0) is contributing; rollback pending change-window approval.
+4. Service Agent: Informed customer that the issue is being actively worked and provided an ETA for the next update.
+- Use 4-5 steps for simple cases, 6-7 for complex ones.
+- Do NOT use "Tier 1", "Tier 2", or "Tier 3" anywhere. Use only the bare team names listed above.
+- Base team ownership and technical actions on this ticket's actual root cause and pending reason.
+- For network/service issues prefer Support, Network Operations, Engineering, Provisioning, Field Support, Service Agent and reference network-layer specifics.
+- For billing issues prefer Support, Billing, Revenue Operations, Service Agent and reference billing-system specifics.
+- Do NOT present anything as a confirmed final fix — this ticket is still open.
+- Do NOT include any other headers or markdown formatting outside the required section markers and numbered steps.
+- Be professional, technical, and concrete."""
 
     completion = client.chat.completions.create(
         model="gpt-4o",
         messages=[{"role": "system", "content": prompt}],
         temperature=0.7,
-        max_tokens=400,
+        max_tokens=900,
     )
     return completion.choices[0].message.content

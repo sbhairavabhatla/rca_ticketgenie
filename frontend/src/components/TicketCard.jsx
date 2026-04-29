@@ -43,13 +43,25 @@ function parseActionSteps(text) {
     .split(/\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
-    .map((line) => line.replace(/^\d+[.)]\s*/, '').trim())
-    .filter(Boolean)
+    .filter((line) => /^\d+[.)]/.test(line))
+    .map((line, index) => {
+      const withoutNum = line.replace(/^\d+[.)]\s*/, '').trim()
+      const colonIdx = withoutNum.indexOf(':')
+      if (colonIdx > -1) {
+        return {
+          step: index + 1,
+          team: withoutNum.slice(0, colonIdx).trim(),
+          description: withoutNum.slice(colonIdx + 1).trim(),
+        }
+      }
+      return { step: index + 1, team: null, description: withoutNum }
+    })
+    .filter((s) => s.description)
 }
 
 const SECTION_CONFIG = [
   { key: 'symptom', label: 'Symptom Correlation', accent: 'border-l-blue-500' },
-  { key: 'diagnostic', label: 'Diagnostic Findings', accent: 'border-l-orange-400' },
+  { key: 'diagnostic', label: 'Root Cause', accent: 'border-l-orange-400' },
   { key: 'action', label: 'Resolution Steps', accent: 'border-l-emerald-500' },
 ]
 
@@ -109,12 +121,22 @@ export default function TicketCard({
                   <span className="inline-block text-xs font-semibold text-blue-300 uppercase tracking-wide bg-blue-600/15 px-2 py-0.5 rounded">{label}</span>
                 </div>
                 <div className="px-4 py-3">
-                  {key === 'action' && actionSteps.length > 1 ? (
-                    <ol className="space-y-2 text-sm text-gray-300 leading-relaxed list-decimal list-inside">
-                      {actionSteps.map((step, index) => (
-                        <li key={index}>{step}</li>
+                  {key === 'action' && actionSteps.length > 0 ? (
+                    <div className="space-y-3">
+                      {actionSteps.map((s) => (
+                        <div key={s.step} className="flex gap-3 items-start">
+                          <span className="flex-shrink-0 px-2 py-0.5 rounded-md bg-emerald-600/20 border border-emerald-500/40 text-emerald-400 text-[10px] font-bold tracking-wide mt-0.5">
+                            Step-{s.step}
+                          </span>
+                          <div className="flex-1">
+                            {s.team && (
+                              <p className="text-xs font-semibold text-emerald-300 mb-0.5">{s.team}</p>
+                            )}
+                            <p className="text-sm text-gray-300 leading-relaxed">{s.description}</p>
+                          </div>
+                        </div>
                       ))}
-                    </ol>
+                    </div>
                   ) : (
                     <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-line">{sections[key]}</p>
                   )}
