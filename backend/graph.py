@@ -2,24 +2,24 @@ import os
 import json
 from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, END
-import anthropic
+from openai import OpenAI
 from dotenv import load_dotenv
 import vector_store
 
 load_dotenv()
 
-MODEL = "claude-sonnet-4-6"
-client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+DEPLOYMENT = os.getenv("OPENAI_MODEL", "gpt-4o")
 
 
 def _complete(prompt: str, max_tokens: int) -> str:
-    """Single-turn Claude completion. Returns the text of the first text block."""
-    response = client.messages.create(
-        model=MODEL,
+    """Single-turn Azure OpenAI completion."""
+    response = client.chat.completions.create(
+        model=DEPLOYMENT,
         max_tokens=max_tokens,
         messages=[{"role": "user", "content": prompt}],
     )
-    return next((b.text for b in response.content if b.type == "text"), "").strip()
+    return (response.choices[0].message.content or "").strip()
 
 
 def _has_detailed_resolution(metadata: dict) -> bool:
