@@ -1,11 +1,15 @@
+import os
 import requests
 from requests.auth import HTTPBasicAuth
+from dotenv import load_dotenv
 import truststore
 truststore.inject_into_ssl()
 
-auth = HTTPBasicAuth('sasikanthbhairavabhatla3@gmail.com', 'JIRA_API_TOKEN_REMOVED')
+load_dotenv()
+
+auth = HTTPBasicAuth(os.getenv("JIRA_EMAIL"), os.getenv("JIRA_API_TOKEN"))
 headers = {'Accept': 'application/json', 'Content-Type': 'application/json'}
-url = 'https://sasikanthbhairavabhatla3.atlassian.net/rest/api/3/search/jql'
+url = f'{os.getenv("JIRA_BASE_URL")}/rest/api/3/search/jql'
 
 def count_status(status):
     count = 0
