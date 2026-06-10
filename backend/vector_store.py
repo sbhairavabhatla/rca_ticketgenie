@@ -1,7 +1,7 @@
 import os
 import re
 import chromadb
-from chromadb.utils.embedding_functions import OpenAIEmbeddingFunction
+from chromadb.utils import embedding_functions
 from dotenv import load_dotenv
 from rank_bm25 import BM25Okapi
 
@@ -30,10 +30,9 @@ def _tokenize(text: str) -> list:
 
 
 def _get_embedding_function():
-    return OpenAIEmbeddingFunction(
-        api_key=os.getenv("OPENAI_API_KEY"),
-        model_name="text-embedding-3-small"
-    )
+    # Local sentence-transformers model (all-MiniLM-L6-v2) bundled with ChromaDB.
+    # Runs on-device, no API key required.
+    return embedding_functions.DefaultEmbeddingFunction()
 
 
 def _init_bm25():

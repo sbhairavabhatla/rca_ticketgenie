@@ -1,12 +1,22 @@
+# ─────────────────────────────────────────────────────────────
+# TicketGenie — Backend dependencies
+# Install with:  pip install -r requirements.txt
+# ─────────────────────────────────────────────────────────────
+
+# Web framework + ASGI server
 fastapi
-uvicorn
-langchain
-langchain-openai
-langgraph
-chromadb
-openai
-python-dotenv
-pandas
-python-multipart
-requests
-rank_bm25
+uvicorn[standard]
+
+# AI / LLM stack
+anthropic                 # Claude (claude-opus-4-8) for triage, summaries, breakdowns
+langgraph                 # triage state machine (graph.py)
+
+# Vector store + hybrid search
+chromadb                  # persistent vector database + local embeddings (all-MiniLM-L6-v2)
+rank_bm25                 # BM25 keyword search (fused with semantic search)
+
+# Data + utilities
+pandas                    # watchlist CSV handling
+requests                  # Jira REST API calls
+python-dotenv             # loads backend/.env
+truststore                # trust the OS cert store (corporate proxy / SSL inspection)

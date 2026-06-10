@@ -2,13 +2,24 @@ import os
 import json
 from typing import TypedDict, Optional
 from langgraph.graph import StateGraph, END
-from openai import OpenAI
+import anthropic
 from dotenv import load_dotenv
 import vector_store
 
 load_dotenv()
 
-client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+MODEL = "claude-sonnet-4-6"
+client = anthropic.Anthropic(api_key=os.getenv("ANTHROPIC_API_KEY"))
+
+
+def _complete(prompt: str, max_tokens: int) -> str:
+    """Single-turn Claude completion. Returns the text of the first text block."""
+    response = client.messages.create(
+        model=MODEL,
+        max_tokens=max_tokens,
+        messages=[{"role": "user", "content": prompt}],
+    )
+    return next((b.text for b in response.content if b.type == "text"), "").strip()
 
 
 def _has_detailed_resolution(metadata: dict) -> bool:
@@ -31,6 +42,8 @@ class TriageState(TypedDict):
     user_message: str
     area: str
     conversation_history: list          # [{role, content}, ...]
+    severity: str                       # High | Medium | Low
+    affected_component: str             # e.g. "router", "billing account"
     sanitized_query: str                # PII-stripped technical keywords
     top_results: list                   # list of {similarity, metadata}
     similarity: float                   # best match score
@@ -38,7 +51,32 @@ class TriageState(TypedDict):
     status: str  # show_candidates, needs_clarification
 
 
-# ── Node 1: PII Extraction & Keyword Synthesis ─────────────────
+# ── Node 1: Ticket Classification ─────────────────────────────
+
+def classification_node(state: TriageState) -> dict:
+    """Classify the complaint: severity (High/Medium/Low) + affected component."""
+    prompt = f"""Classify this telecom customer complaint. Output valid JSON only, no markdown.
+
+Fields:
+- severity: "High" if service completely down / outage / emergency, "Medium" if degraded / slow / intermittent, "Low" if billing question / general inquiry
+- affected_component: the specific component affected (e.g. "router", "cable modem", "fiber line", "billing account", "internet speed", "TV signal", "phone line")
+
+Complaint: "{state['user_message']}"
+
+Output ONLY valid JSON: {{"severity": "...", "affected_component": "..."}}"""
+
+    raw = _complete(prompt, max_tokens=60)
+    try:
+        parsed = json.loads(raw)
+        return {
+            "severity": parsed.get("severity", "Medium"),
+            "affected_component": parsed.get("affected_component", "unknown"),
+        }
+    except (json.JSONDecodeError, KeyError):
+        return {"severity": "Medium", "affected_component": "unknown"}
+
+
+# ── Node 2: PII Extraction & Keyword Synthesis ─────────────────
 
 def extraction_node(state: TriageState) -> dict:
     """Strip PII from input, preserve natural language for semantic search."""
@@ -67,14 +105,7 @@ User's message: "{state['user_message']}"{history_text}
 
 Output ONLY the PII-stripped text, nothing else."""
 
-    completion = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[{"role": "system", "content": prompt}],
-        temperature=0.2,
-        max_tokens=150,
-    )
-
-    sanitized = completion.choices[0].message.content.strip()
+    sanitized = _complete(prompt, max_tokens=150)
     return {"sanitized_query": sanitized}
 
 
@@ -144,14 +175,7 @@ We searched only against previously resolved tickets in the {state['area']} area
 
 Ask ONE specific, helpful clarifying question to narrow down their issue. For example, ask about error lights, specific error messages, time of day, or affected devices. Keep it conversational and empathetic. 1-2 sentences max."""
 
-    completion = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[{"role": "system", "content": prompt}],
-        temperature=0.7,
-        max_tokens=150,
-    )
-
-    return {"response": completion.choices[0].message.content}
+    return {"response": _complete(prompt, max_tokens=150)}
 
 
 # ── Node 5: Triage Summary (AI "Wake Up") ─────────────────────
@@ -196,19 +220,14 @@ Rules for each entry in "summaries":
 - No ticket IDs.
 - Output valid JSON only. No extra text."""
 
-    completion = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[{"role": "system", "content": prompt}],
-        temperature=0.5,
-        max_tokens=1000,
-    )
+    raw = _complete(prompt, max_tokens=1000)
 
     try:
-        parsed = json.loads(completion.choices[0].message.content.strip())
+        parsed = json.loads(raw)
         overview = parsed.get("overview", "")
         summaries = parsed.get("summaries", [])
     except (json.JSONDecodeError, KeyError):
-        overview = completion.choices[0].message.content.strip()
+        overview = raw
         summaries = []
 
     # Inject per-ticket summaries into the results
@@ -230,13 +249,15 @@ def build_graph():
     """Build and compile the LangGraph triage state machine."""
     graph = StateGraph(TriageState)
 
+    graph.add_node("classification_node", classification_node)
     graph.add_node("extraction_node", extraction_node)
     graph.add_node("search_node", search_node)
     graph.add_node("decision_node", decision_node)
     graph.add_node("clarification_node", clarification_node)
     graph.add_node("triage_summary_node", triage_summary_node)
 
-    graph.set_entry_point("extraction_node")
+    graph.set_entry_point("classification_node")
+    graph.add_edge("classification_node", "extraction_node")
     graph.add_edge("extraction_node", "search_node")
     graph.add_edge("search_node", "decision_node")
     graph.add_conditional_edges("decision_node", route_decision, {
@@ -259,6 +280,8 @@ def run_triage(user_message: str, area: str, conversation_history: list = None) 
         "user_message": user_message,
         "area": area,
         "conversation_history": conversation_history or [],
+        "severity": "",
+        "affected_component": "",
         "sanitized_query": "",
         "top_results": [],
         "similarity": 0.0,
@@ -272,6 +295,8 @@ def run_triage(user_message: str, area: str, conversation_history: list = None) 
         "response": result["response"],
         "status": result["status"],
         "similarity": result["similarity"],
+        "severity": result.get("severity", "Medium"),
+        "affected_component": result.get("affected_component", "unknown"),
         "sanitized_query": result.get("sanitized_query", ""),
         "ticket": result["top_results"][0]["metadata"] if result["top_results"] else None,
         "top_results": result["top_results"],
@@ -399,10 +424,4 @@ Rules:
             "2. Service Agent: Work in progress — the team is actively reviewing the case; updates will follow as the investigation progresses.\n"
         )
 
-    completion = client.chat.completions.create(
-        model="gpt-4o",
-        messages=[{"role": "system", "content": prompt}],
-        temperature=0.7,
-        max_tokens=900,
-    )
-    return completion.choices[0].message.content
+    return _complete(prompt, max_tokens=900)

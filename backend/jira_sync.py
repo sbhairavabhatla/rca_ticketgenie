@@ -22,6 +22,9 @@ import requests
 from requests.auth import HTTPBasicAuth
 from dotenv import load_dotenv
 
+import truststore
+truststore.inject_into_ssl()
+
 load_dotenv()
 
 # ── Config ──────────────────────────────────────────────────────────────
